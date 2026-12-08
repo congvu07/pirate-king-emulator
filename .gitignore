@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+*.egg-info
+.venv
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+logs/
+.env
+
+# Material extracted from the original VM: game data, client and VM images.
+# Never commit it (size, copyright, and the image is malware-infected).
+work/
+data/*
+!data/README.md
+
+# The client files copied by tools/copy_client.py (copyright; 1.6 GB)
+client/

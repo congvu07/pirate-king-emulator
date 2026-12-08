@@ -1,0 +1,32 @@
+; Pirate King emulator client patch: stamina (cur_execution) through ChineseString.desNum, e.g. 1.8 b/100 k.
+; Replaces only this method's bytecode (the original was: userBoxMC.txt_move.text = param1 + "/" + param2).
+method
+name null
+param QName(PackageNamespace(""),"Number")
+param QName(PackageNamespace(""),"Number")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 5
+localcount 3
+initscopedepth 10
+maxscopedepth 11
+code
+getlocal0
+pushscope
+getlocal0
+getproperty QName(PackageNamespace(""),"userBoxMC")
+getproperty QName(PackageNamespace(""),"txt_move")
+getlex QName(PackageNamespace("util"),"ChineseString")
+getlocal1
+callproperty QName(PackageNamespace(""),"desNum"), 1
+pushstring "/"
+add
+getlex QName(PackageNamespace("util"),"ChineseString")
+getlocal2
+callproperty QName(PackageNamespace(""),"desNum"), 1
+add
+setproperty QName(PackageNamespace(""),"text")
+returnvoid
+end ; code
+end ; body
+end ; method

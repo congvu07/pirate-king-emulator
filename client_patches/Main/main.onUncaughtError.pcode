@@ -1,0 +1,59 @@
+; Pirate King emulator client patch: report uncaught script errors to the server log (debug.clientError) instead of
+; only hiding them. The original handler was just event.preventDefault(). Sends nothing while disconnected.
+method
+name null
+param QName(PackageNamespace("flash.events"),"UncaughtErrorEvent")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 6
+localcount 5
+initscopedepth 9
+maxscopedepth 10
+code
+getlocal0
+pushscope
+getlocal1
+callpropvoid QName(PackageNamespace(""),"preventDefault"), 0
+getlex QName(PackageNamespace("game.net"),"BabelTimeSocket")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+setlocal 4
+getlocal 4
+callproperty QName(PackageNamespace(""),"connected"), 0
+iffalse done
+getlocal1
+getproperty QName(PackageNamespace(""),"error")
+setlocal2
+getlocal2
+getlex QName(PackageNamespace(""),"Error")
+istypelate
+iffalse other
+getlocal2
+callproperty QName(PackageNamespace(""),"getStackTrace"), 0
+dup
+iftrue have
+pop
+getlocal2
+callproperty QName(PackageNamespace(""),"toString"), 0
+have:
+coerce_s
+setlocal3
+jump send
+other:
+findpropstrict QName(PackageNamespace(""),"String")
+getlocal2
+callproperty QName(PackageNamespace(""),"String"), 1
+coerce_s
+setlocal3
+send:
+getlocal 4
+pushstring "debug.clientError"
+findpropstrict QName(PackageNamespace("game.net"),"SocketCallback")
+pushstring "debug.clientError"
+constructprop QName(PackageNamespace("game.net"),"SocketCallback"), 1
+getlocal3
+callpropvoid QName(PackageNamespace(""),"sendMessage"), 3
+done:
+returnvoid
+end ; code
+end ; body
+end ; method

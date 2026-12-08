@@ -1,0 +1,41 @@
+[project]
+name = "pirate-king-server"
+version = "0.1.0"
+description = "Pirate King Emulator: a Python game server for the 热血海贼王 (Vua Hải Tặc) BabelTime Flash client"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+pirate-king-server = "pirate_king_server:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["work", "tools/carve_lvm.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+per-file-ignores = { "tests/**" = ["E501"] }
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
