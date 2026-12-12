@@ -11,8 +11,8 @@ from pirate_king_server.world import World
 
 #: Seen from the real client after creating a character, with the answer a new character gets.
 LOGIN_CALLS: list[tuple[str, tuple[Any, ...], Any]] = [
-    ("achievements.getKeepOnlineAchievements", (), []),
-    ("achievements.getLastOnlineAchievements", (), []),
+    ("achievements.getKeepOnlineAchievements", (), 1800),  # seconds until the first online-time achievement
+    ("achievements.getLastOnlineAchievements", (), 36000),  # ten hours in all
     ("achievements.getNameList", (), []),
     ("achievements.getAchievementPoints", (), 0),
     ("achievements.getShowAchievements", (), []),
@@ -63,7 +63,7 @@ async def test_login_calls_answer(world: World) -> None:
     haki = await call(s, "haki.gethakiInfo")
     assert haki["bellyTimes"] == 20 and haki["va_hakiInfo"]["arenaId"] == 1
     decoration = await call(s, "horsedecoration.getInfo")
-    assert decoration["resource"] == 0 and decoration["va_info"]["suitposition"]["6"] == {"itemid": 0, "level": 0}
+    assert decoration["resource"] == 0 and decoration["va_info"]["suitposition"][6] == {"itemid": 0, "level": 0}
     pets = await call(s, "copet.getUserPetInfo")
     assert pets["pet_slots"] == 12 and pets["cd_status"] == "F" and pets["va_pet_info"] == {}
     assert (await call(s, "reward.getRewardGoldInfo"))["ret"] == "ok"
@@ -88,3 +88,13 @@ async def test_world_map(world: World) -> None:
     switch.open_switches(world, s.uid, [world_map.SWITCH_WORLD_MAP])
     info = await call(s, "map.mapInfo")
     assert info == {"port_id": 0, "move_cd": 0, "enter_town_list": [1], "world_resource_infos": {}, "port_infos": []}
+
+
+async def test_guild_skill_levels_sent_once(world: World) -> None:
+    """A stored row's levels come back with string keys; each skill must still be sent once, under its id."""
+    s = await _character(world, 7602)
+    await call(s, "guildskill.getAllGuildTechLv")
+    sid = next(iter(world.table("GUILDBOSS_SKILL")))
+    world.database.update("t_guild_skill", {"va_level": {str(sid): 3}}, [("uid", "=", s.uid)])
+    levels = (await call(s, "guildskill.getAllGuildTechLv"))["level"]
+    assert levels[int(sid)] == 3 and str(sid) not in levels

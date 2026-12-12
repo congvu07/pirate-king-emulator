@@ -9,6 +9,7 @@ them. See docs/battle.md.
 
 from __future__ import annotations
 
+import logging
 import random
 import re
 from collections.abc import Sequence
@@ -17,6 +18,10 @@ from typing import Any
 
 from . import lua
 from .data import BattleData, RawBuffer, RawSkill, RawTarget
+
+log = logging.getLogger(__name__)
+#: Equipped skills missing from ``skill.csv`` that were already reported (one warning each).
+_missing_skills: set[int] = set()
 
 #: ``conf/config.xml``: ``attack_coef`` and ``defend_coef``.
 ATTACK_COEF = 0.0001
@@ -545,6 +550,17 @@ _EFFECT_PROTECT_HP, _EFFECT_PROTECT_ONCE = 0x45, 0x46
 _EFFECT_REFLECT_BUFFER, _EFFECT_ATTACKER_BUFFER = 0x34, 0x48
 _INFINITE = 0x7FFFFFFF
 
+# Effects of the rebuilt devil-fruit buffers (``battle/rebuilt.py``) only. Not in the original server, which never
+# loaded those skills; invented so the fruits' descriptions can be expressed (docs/battle.md, "Rebuilt skills").
+#: ``EXT_STRIKE | f``: adds to the field of effect ``f`` for the current strike only (undone when it ends).
+EXT_STRIKE = 0x1000
+#: Buffers of status kind ``data`` (``BattleData.status_kinds``) are refused while this lasts.
+EXT_IMMUNE_STATUS = 0x2000
+#: Applies buffer ``data`` from the receiver to the fighter it is striking.
+EXT_ON_TARGET = 0x2001
+#: A fall to 0 hp leaves the fighter at ``data`` hp instead, ``effectCount`` times.
+EXT_REVIVE = 0x2002
+
 
 class Buffer:
     """``CBuffer``: one buffer on one fighter."""
@@ -561,6 +577,8 @@ class Buffer:
         self.skill: Skill | None = None
         self.show_icon = True
         self.light_ring_index = -1
+        self.ext_value = 0
+        self.ext_uses = 0
 
     def apply(self, attacker: Fighter, defender: Fighter, skill: Skill | None) -> bool:
         """``CBuffer::apply``. False means the buffer was not used (the caller drops it)."""
@@ -622,10 +640,35 @@ class Buffer:
             receiver.protector.add(self, data, _INFINITE, raw.effect_count)
         elif effect == _EFFECT_PROTECT_ONCE:
             receiver.protector.add(self, _INFINITE, data, raw.effect_count)
+        elif effect >= EXT_STRIKE:
+            self._en_extension(receiver, effect, data)
+            data = 0  # nothing for deBuffer to undo
         self.change_data += data
         self.curr_effect_count += 1
         if raw.de_buffer_condition == LAST_EFFECT_COUNT and raw.effect_count <= self.curr_effect_count:
             receiver.de_buffer(self)  # CHero::deBuffer: removed without undoing the effect (as the original)
+
+    def _en_extension(self, receiver: Fighter, effect: int, data: int) -> None:
+        if effect & ~0xFF == EXT_STRIKE and effect & 0xFF in _EFFECT_FIELDS:
+            name = _EFFECT_FIELDS[effect & 0xFF]
+            setattr(receiver, name, getattr(receiver, name) + data)
+            self.battle.strike_changes.append((receiver, name, data))
+        elif effect == EXT_IMMUNE_STATUS:
+            if self.ext_value == 0:
+                self.ext_value = data
+                receiver.immune_kinds[data] = receiver.immune_kinds.get(data, 0) + 1
+        elif effect == EXT_ON_TARGET:
+            target = receiver.target
+            if data and target is not None and not target.is_dead():
+                chained = Buffer(self.battle, data)
+                if not chained.apply(receiver, target, None):
+                    chained.destroy()
+        elif effect == EXT_REVIVE:
+            self.ext_value = data
+            if self not in receiver.revivers:
+                receiver.revivers.append(self)
+        else:
+            raise BattleError(f"undefined effect {effect} for buffer {self.raw.id}")
 
     def de_buffer(self) -> None:
         """``CBuffer::deBuffer``: undo the effect and take the buffer off its receiver."""
@@ -645,6 +688,15 @@ class Buffer:
             setattr(receiver, name, max(getattr(receiver, name) - 1, 0))
         elif effect in (_EFFECT_PROTECT_HP, _EFFECT_PROTECT_ONCE):
             receiver.protector.remove(self)
+        elif effect == EXT_IMMUNE_STATUS:
+            if self.ext_value:
+                receiver.immune_kinds[self.ext_value] -= 1
+                self.ext_value = 0
+        elif effect == EXT_REVIVE:
+            if self in receiver.revivers:
+                receiver.revivers.remove(self)
+        elif effect >= EXT_STRIKE:
+            pass
         elif effect not in (*_HP_EFFECTS, *_RAGE_EFFECTS, _EFFECT_REFLECT_BUFFER, _EFFECT_ATTACKER_BUFFER):
             raise BattleError(f"undefined effect {effect} for buffer {self.raw.id}")
         receiver.de_buffer(self)
@@ -845,6 +897,9 @@ class Fighter:
         self.curr_calculated_damage = 0
         self.curr_skill_target_damage = self.curr_skill_target_rage = 0
         self.attacker: Fighter | None = None
+        self.target: Fighter | None = None  # who this fighter is striking (rebuilt buffers read it)
+        self.immune_kinds: dict[int, int] = {}  # EXT_IMMUNE_STATUS
+        self.revivers: list[Buffer] = []  # EXT_REVIVE
         # skills
         self.skills: list[Skill] = []
         self.physical_skills: list[Skill] = []
@@ -882,6 +937,13 @@ class Fighter:
             raise BattleError("more than 9 skills")
         total_weight = 0
         for skill_id in skill_ids:
+            if int(skill_id) not in self.battle.data.skills:
+                # 176 devil fruits / elements of this repack name skills its skill.csv lacks (the original battle
+                # server never loaded that file). Fight without the skill rather than fail the battle.
+                if int(skill_id) not in _missing_skills:
+                    _missing_skills.add(int(skill_id))
+                    log.warning("fighter %s: equipped skill %s is not in skill.csv, left out", self.uid, skill_id)
+                continue
             skill = Skill(self.battle, int(skill_id))
             self.equip_skill(skill, install=True)
             if skill.raw.type == SKILL_RAGE:
@@ -1107,11 +1169,25 @@ class Fighter:
         else:
             amount = shown = self.curr_max_hp - self.curr_hp
         self.curr_hp += amount
+        if self.curr_hp == 0 and self.revivers:
+            shown = 1 - (self.curr_hp - amount)  # the blow leaves 1 hp, as indomitable would
+            self._revive()
         if self.curr_hp == 0:
             self.be_killed()
         if trigger:
             self.trigger(ON_HP_CHANGED)
         return shown
+
+    def _revive(self) -> None:
+        """EXT_REVIVE: back to the reviver's hp, shown as a heal from its buffer."""
+        buffer = self.revivers[0]
+        self.curr_hp = 1
+        heal = min(max(buffer.ext_value, 1), self.curr_max_hp) - 1
+        self.curr_hp += heal
+        self.buffer_effect(buffer.raw.id, 9, heal)
+        buffer.ext_uses += 1
+        if buffer.ext_uses >= max(buffer.raw.effect_count, 1):
+            buffer.de_buffer()
 
     def be_killed(self) -> None:
         for buffer in list(self.light_ring_buffers):
@@ -1135,7 +1211,8 @@ class Fighter:
 
     # buffers
     def buffer_immuned(self, buffer: Buffer) -> bool:
-        if buffer.raw.effect_id in self.immune_effects:
+        kind = self.battle.data.status_kinds.get(buffer.raw.id)
+        if buffer.raw.effect_id in self.immune_effects or (kind and self.immune_kinds.get(kind)):
             self.resisted_buffers.append(buffer)
             return True
         return False
@@ -1399,9 +1476,16 @@ class Battle:
         self.attack_round = True
         self.last_round = DEFAULT_LAST_ROUND
         self.cur_round = 0
+        self.strike_changes: list[tuple[Fighter, str, int]] = []  # EXT_STRIKE
 
     def run_lua(self, script: str, attacker: Fighter, defender: Fighter, skill: Skill | None) -> int:
-        return lua.run(script, attacker, defender, defender.attacker, skill)
+        return lua.run(script, attacker, defender, defender.attacker, skill, defender.target)
+
+    def end_strike(self) -> None:
+        """Undo the EXT_STRIKE changes of the strike that just ended."""
+        for fighter, name, data in reversed(self.strike_changes):
+            setattr(fighter, name, getattr(fighter, name) - data)
+        self.strike_changes = []
 
     def add_team(self, team: Formation, configs: Sequence[dict[str, Any]], offset: int) -> None:
         """``CBattleCommand::doHero``'s loading loop. (Pets, entries with a ``pid``, never reach the battle server:
@@ -1611,6 +1695,7 @@ class Battle:
             reaction = ReactionRecord(defender.uid)
             defender.damage_coef *= coef
             defender.attacker = attacker
+            attacker.target = defender
             part.attack(attacker, defender, reaction, execute_type)
             record.reactions.append(reaction)
             if not counter:
@@ -1624,6 +1709,8 @@ class Battle:
                     attacker.trigger(ON_HIT)
                     defender.trigger(ON_BE_HIT)
                 defender.rage_coef = 1.0
+            self.end_strike()
+            attacker.target = None
             defender.damage_coef = 1.0
             defender.attacker = None
             reaction.record_buffer(defender)

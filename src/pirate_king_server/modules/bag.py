@@ -328,7 +328,20 @@ class Bag:
         self.original = {k: dict(v) for k, v in self.bags.items()}
         touched = list(dict.fromkeys(self.modified))
         self.modified = []
-        return {gid: self.grid_info(gid) for gid in touched}
+        if touched or changed:  # Bag::update: TaskNotify::itemChange
+            from . import task
+
+            task.notify_item_change(self.world, self.uid)
+        infos = {gid: self.grid_info(gid) for gid in touched}
+        arms = [int(i["item_template_id"]) for i in infos.values()
+                if i and item.item_type(self.world, int(i["item_template_id"])) == item.ARM]
+        qualities = {int(item.attr(self.world, tid, "item_quality") or 0) for tid in arms}
+        if qualities:  # Bag::update: the arms' colours (ITEM_COLOR)
+            from . import achievements
+
+            for quality in sorted(qualities):
+                achievements.notify(self.world, self.uid, achievements.ITEM_COLOR, quality)
+        return infos
 
 
 def drop_templates(world: World, drop_id: int) -> list[tuple[int, int]]:
@@ -336,7 +349,11 @@ def drop_templates(world: World, drop_id: int) -> list[tuple[int, int]]:
     drops = world.table("DROPITEM")
     if drop_id not in drops:
         raise RpcError("fake", f"invalid drop table {drop_id}")
-    drop = drops[drop_id]
+    return roll(drops[drop_id])
+
+
+def roll(drop: Any) -> list[tuple[int, int]]:
+    """One roll of a ``DROPITEM`` table: ``(template, count)`` pairs."""
     if not drop:
         return []
     key = item.weighted_sample(drop["drop_list_type_num_list"], 1, replace=True)[0]
@@ -514,6 +531,10 @@ def _open_grids(session: Session, num: Any, depot: bool, by_item: bool) -> Any:
             _check(user.add_resource(session.world, bag.uid, "gold_num", -(base + (current - first) * step)))
         current += 1
     modify = bag.update()
+    if not depot:
+        from . import achievements
+
+        achievements.notify(session.world, bag.uid, achievements.BAG_GRID_NUM, len(bag.bags[USER]))
     return {"open_success": True, "bag_modify": modify} if by_item else True
 
 
@@ -576,22 +597,19 @@ _USE_RESOURCES = {
     "use_belly": "belly_num", "use_gold": "gold_num", "use_blood_package": "blood_package", "use_food": "food_num",
     "use_prestige": "prestige_num", "use_execution": "cur_execution", "use_exprience": "experience_num",
 }
-#: ``use_info`` effects of modules that are not ported yet.
-_USE_UNPORTED = (
-    "use_title", "use_star_stone", "use_treasure_purple", "use_equip_purple", "use_equip_red", "use_sea_soul",
-    "use_mount_template_id", "use_daimonapple_exp", "use_demon_kernel", "use_gem_essence",
-    "use_gem_score", "use_decoration", "use_decoration_crystal", "use_domineer", "use_element",
-)
+#: ``use_domineer``: ``{index: points}`` for ``HakiLogic::updateHakiInfo``
+_HAKI_KEYS = (None, "attack", "defense", "hp", "master", "xiuluo")
 #: Item classes whose ``useReqInfo`` / ``useInfo`` read the template (the base ``Item`` has neither).
-_REQ_TYPES = {item.DIRECT, item.FRAGMENT, item.GIFT, item.PETEGG}
-_USE_TYPES = {item.DIRECT, item.FRAGMENT, item.GIFT, item.MOUNT, item.NORMAL, item.PETEGG}
+#: Item classes with ``useReqInfo`` / ``useInfo`` (``RandGiftItem`` extends ``GiftItem``: random gifts use alike).
+_REQ_TYPES = {item.DIRECT, item.FRAGMENT, item.GIFT, item.RANDGIFT, item.PETEGG}
+_USE_TYPES = {item.DIRECT, item.FRAGMENT, item.GIFT, item.RANDGIFT, item.MOUNT, item.NORMAL, item.PETEGG}
 
 
 @rpc("bag.useItem")
 @_failing_returns(lambda: {"use_success": False})
 def use_item(session: Session, gid: Any, item_id: Any, num: Any, choose: Any = False) -> dict[str, Any]:
-    """``Bag::useItem``: open a gift box, drink a potion, read a hero card, hatch a pet... Mounts,
-    titles and the other effects of unported modules are refused rather than half-applied."""
+    """``Bag::useItem``: open a gift box, drink a potion, read a hero card, hatch a pet, get a title... The effects
+    of every ``use_info`` key the data has are applied."""
     world = session.world
     bag = get_bag(session)
     uid = bag.uid
@@ -605,6 +623,8 @@ def use_item(session: Session, gid: Any, item_id: Any, num: Any, choose: Any = F
     tpl = item.template(world, template_id)
     kind = int(tpl["type"])
     _check(bag.decrease_item(item_id, num))
+    num_used = num
+    chat_ids: list[int] = []  # what the chat announcement shows (the last drop, or the items given)
     if kind == item.FRAGMENT:
         stack = item.stackable(world, template_id)
         if num % stack:
@@ -616,9 +636,6 @@ def use_item(session: Session, gid: Any, item_id: Any, num: Any, choose: Any = F
         raise RpcError("fake", f"item {template_id} cannot be used")
     req = req or {}
     use = use or {}
-    unported = [k for k in _USE_UNPORTED if k in use]
-    if unported:
-        raise NotImplementedError(f"using item {template_id} needs unported effects {unported}")
 
     if "use_req_belly" in req:
         _check(user.add_resource(world, uid, "belly_num", -int(req["use_req_belly"]) * num))
@@ -636,6 +653,7 @@ def use_item(session: Session, gid: Any, item_id: Any, num: Any, choose: Any = F
     if "use_items" in use:
         ids = item.add_many(world, {int(t): int(n) * num for t, n in use["use_items"].items()}, uid)
         _check(bag.add_items(ids))
+        chat_ids = ids
     for key, column in _USE_RESOURCES.items():
         if key in use:
             _check(user.add_resource(world, uid, column, int(use[key]) * num))
@@ -653,16 +671,155 @@ def use_item(session: Session, gid: Any, item_id: Any, num: Any, choose: Any = F
             pets = hatch(world, uid, int(use["use_pet_template_id"]))
             _check(pets is not None)
     if "use_drop_template_id" in use:
+        drop_id = int(use["use_drop_template_id"])
+        invented = None
+        if drop_id not in world.table("DROPITEM"):  # 🧪 a bag whose table exists nowhere (content/bag_drops.py)
+            from ..content import bag_drops
+
+            invented = bag_drops.table(world, template_id)
         for _ in range(num):
-            _check(bag.add_items(drop_items(world, int(use["use_drop_template_id"]), uid)))
+            if invented is not None:
+                chat_ids = [i for t, n in roll(invented) for i in item.add(world, t, n, uid)]
+            else:
+                chat_ids = drop_items(world, drop_id, uid)
+            _check(bag.add_items(chat_ids))
     if "use_item_choose" in use:
         choices = use["use_item_choose"]
         if choose is False or int(choose) not in choices:
             raise _Failed
         _check(bag.add_by_template(int(choose), int(choices[int(choose)])))
+    if "use_title" in use:
+        # EnAchievements::addNewTitle: the title (a renewed one starts its time again, not shown), announced when
+        # it has a ``msg``.
+        from . import achievements
+
+        title_id = int(use["use_title"])
+        if title_id not in world.table("TITLE"):
+            raise RpcError("fake", f"item {template_id} gives unknown title {title_id}")
+        achievements.add_title(world, uid, title_id)
+    if "use_star_stone" in use:
+        from . import astrolabe
+
+        astrolabe.add_stone(world, uid, int(use["use_star_stone"]) * num)
+    if "use_treasure_purple" in use:
+        # rpcfw named both treasure stars ``use_treasure_purple``: the item adds purple and red stars alike.
+        from . import treasure
+
+        stars = int(use["use_treasure_purple"]) * num
+        treasure.add_score(world, uid, stars, stars)
+    if "use_equip_purple" in use or "use_equip_red" in use:
+        from . import smelting
+
+        smelting.add_integral(world, uid, int(use.get("use_equip_red") or 0) * num,
+                              int(use.get("use_equip_purple") or 0) * num, festival=False)
+    if "use_gem_score" in use or "use_gem_essence" in use:  # rpcfw: once, whatever the number used
+        from . import gem_matrix
+
+        gem_matrix.add_score_elite(world, uid, int(use.get("use_gem_score") or 0), int(use.get("use_gem_essence") or 0))
+    if "use_mount_template_id" in use:  # a new mount each; one already owned fails
+        from . import ride
+
+        for _ in range(num):
+            _check(ride.add_ride(world, uid, int(use["use_mount_template_id"])))
+    if "use_sea_soul" in use:  # rpcfw: once, whatever the number used
+        from . import seasoul
+
+        seasoul.add_points(world, uid, int(use["use_sea_soul"]))
+    if "use_decoration" in use or "use_decoration_crystal" in use:
+        from . import horsedecoration
+
+        if "use_decoration" in use:  # rpcfw: once, whatever the number used
+            horsedecoration.add_decoration(world, uid, int(use["use_decoration"]))
+        if "use_decoration_crystal" in use:  # rpcfw: once, whatever the number used
+            horsedecoration.add_resource(world, uid, int(use["use_decoration_crystal"]))
+    if "use_daimonapple_exp" in use or "use_demon_kernel" in use:  # rpcfw: once, whatever the number used
+        from . import apple_factory
+
+        factory = apple_factory.load(world, uid)
+        apple_factory.update(world, uid, factory["apple_experience"] + int(use.get("use_daimonapple_exp") or 0),
+                             factory["demon_kernel"] + int(use.get("use_demon_kernel") or 0))
+    if "use_domineer" in use:  # HakiLogic::updateHakiInfo; rpcfw: once, whatever the number used
+        from . import haki
+
+        haki_row = haki.load(world, uid)
+        for index, points in dict(use["use_domineer"]).items():
+            haki_key = _HAKI_KEYS[int(index)]
+            if haki_key is None:
+                raise RpcError("fake", f"item {template_id}: bad haki index {index}")
+            haki_row["va_hakiInfo"][haki_key] = int(haki_row["va_hakiInfo"].get(haki_key, 0)) + int(points)
+        haki._save(world, uid, haki_row)
+    if "use_element" in use:  # Jewelry::addEnergyElement; rpcfw: once, whatever the number used
+        from . import jewelry
+
+        jewelry.add_stones(world, uid, element=int(use["use_element"]))
     if "use_htid_items" in use:
         # One item per master hero; rpcfw keeps the last pair listed.
         master_htid = user.USER_INFO[int(user.get_fields(world, uid, ["utid"])["utid"])][1]
         pairs = [(int(t), int(n)) for t, n in (use["use_htid_items"].get(master_htid) or {}).items()]
         _check(bool(pairs) and bag.add_by_template(*pairs[-1]))
-    return {"use_success": True, "bag_modify": bag.update(), "pet_modify": pets}
+    modified = bag.update()
+    if chat_ids:
+        from . import chat_template
+
+        if kind == item.FRAGMENT:
+            fragment = {"item_id": 0, "item_num": num_used, "item_template_id": template_id}
+            chat_template.fragment_item(world, uid, fragment, chat_ids)
+        else:
+            chat_template.items_gained(world, uid, chat_ids)
+    return {"use_success": True, "bag_modify": modified, "pet_modify": pets}
+
+
+# -- exp pills (``rpcfw/module/expdrugs``) and composing (``bag.compositeItem``) -------------------------------------
+@rpc("expdrugs.addExpbyDrugs")
+def add_exp_by_drugs(session: Session, gid: Any, hid: Any) -> dict[str, Any]:
+    """``ExpDrugs::addExpbyDrugs``: one experience pill (``use_info.use_pill_exp``) from a grid to a hero."""
+    from . import hero
+
+    world, uid = session.world, session.uid
+    assert uid is not None
+    the_bag = get_bag(session)
+    info = the_bag.grid_info(int(gid))
+    if not info:
+        raise RpcError("fake", f"grid {gid} is empty")
+    exp = int((item.template(world, int(info["item_template_id"])).get("use_info") or {}).get("use_pill_exp") or 0)
+    if exp <= 0 or not the_bag.decrease_item(int(info["item_id"]), 1):
+        raise RpcError("fake", "not an experience pill")
+    row = hero.own_recruited(world, uid, int(hid))
+    hero.add_exp(world, row, exp, user.master_level(world, uid))
+    return {"hid": int(hid), "exp": exp, "lv": int(row["level"]), "baginfo": the_bag.update()}
+
+
+#: 🧪 ``composite_item.xml`` of the client (rpcfw's ``compositeItem`` was an unfinished stub that always failed):
+#: recipe id -> (main character level, prestige, items needed, items made); ``Can_Composite`` of the items.
+COMPOSITE_RECIPES = {1: (125, 0, {129102: 1, 129103: 1}, {70617: 1}),
+                     2: (125, 0, {129104: 1, 129105: 1, 129106: 1}, {70623: 1})}
+COMPOSITE_OF = {129102: 1, 129103: 1, 129104: 2, 129105: 2, 129106: 2}
+
+
+@rpc("bag.compositeItem")
+def composite_item(session: Session, gid: Any, item_id: Any) -> dict[str, Any]:
+    """Combine an item with the rest of its recipe into a new one (the bag's "compose" menu)."""
+    world, uid = session.world, session.uid
+    assert uid is not None
+    the_bag = get_bag(session)
+    info = the_bag.grid_info(int(gid))
+    error = {"composite_success": "error"}
+    if not info or int(info["item_id"]) != int(item_id):
+        return error
+    recipe = COMPOSITE_RECIPES.get(COMPOSITE_OF.get(int(info["item_template_id"]), 0))
+    if recipe is None:
+        return error
+    level, prestige, needs, makes = recipe
+    fields = user.get_fields(world, uid, ["prestige_num"])
+    if user.master_level(world, uid) < level or int(fields["prestige_num"]) < prestige:
+        return error
+    if any(the_bag.item_num_by_template(t) < n for t, n in needs.items()):
+        return error
+    try:
+        with world.database.transaction():
+            _check(the_bag.delete_many_by_template(needs))
+            if not the_bag.add_many_by_template(makes):
+                raise _Failed
+    except _Failed:
+        return {"composite_success": "bagfull"}
+    return {"composite_success": "ok", "bag_modify": the_bag.update(), "item_get": dict(makes)}

@@ -101,3 +101,39 @@ def patcher(rpcfw_data: Path, cache_dir: Path | None = None) -> dict[str, Any]:
         log.info("restored %d 2013 creature stats", count)
 
     return {"CREATURES": patch}
+
+
+#: Creatures from this id up are monsters (heroes and their templates are below; the handful of low ids placed in
+#: armies are heroes fighting on the enemy side).
+FIRST_MONSTER = 1_000_000
+
+
+def apply_monster_hp(creatures: Any, legacy: dict[int, dict[int, str]]) -> int:
+    """🧪 Monster base hp (column 24) back to its 2013 value where the 2022 data raised it; every other stat, and
+    every hero, keeps the 2022 data. Returns the count of monsters changed."""
+    changed = 0
+    for cid, stats in legacy.items():
+        row = creatures.get(cid)
+        if cid < FIRST_MONSTER or row is None or 24 not in stats or 24 not in row:
+            continue
+        try:
+            new, old = float(row[24]), float(stats[24])
+        except (TypeError, ValueError):
+            continue
+        if old < new:
+            row[24] = old if isinstance(row[24], float) else str(int(old))
+            changed += 1
+    return changed
+
+
+def monster_hp_patch(rpcfw_data: Path, cache_dir: Path | None = None) -> Any:
+    """A ``CREATURES`` patch for :func:`apply_monster_hp`; ``None`` when the 2013 copy is missing."""
+    source = rpcfw_data / "btscache" / "CREATURES.php"
+    if not source.is_file():
+        log.warning("no 2013 creature table at %s: monsters keep their 2022 hp", source)
+        return None
+
+    def patch(creatures: Any) -> None:
+        log.info("restored the 2013 hp of %d monsters", apply_monster_hp(creatures, load(source, cache_dir)))
+
+    return patch

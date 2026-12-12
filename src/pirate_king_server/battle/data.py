@@ -311,6 +311,8 @@ class BattleData:
     skills: dict[int, RawSkill]
     buffers: dict[int, RawBuffer]
     targets: dict[int, RawTarget]
+    #: Buffer id -> status kind, for the rebuilt fruits' immunities (``rebuilt.STUN`` ...); empty without them.
+    status_kinds: dict[int, int] = field(default_factory=dict)
 
     @classmethod
     def load(cls, data_dir: Path) -> BattleData:

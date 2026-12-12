@@ -1,0 +1,108 @@
+; Pirate King emulator client patch: the crew window's bag list. The original built it only when the gear, treasure
+; or element tab was already visible; when the window was still being set up none was, the list stayed unset and
+; the page code failed on it, so the gear list came up empty now and then. Now the gear list is the default.
+method
+name null
+param QName(PackageNamespace("org.puremvc.as3.interfaces"),"INotification")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 2
+localcount 4
+initscopedepth 6
+maxscopedepth 7
+code
+getlocal0
+pushscope
+pushnull
+coerce QName(PackageNamespace("game.modules.user.view"),"HeroInfoWindowControlersUI")
+setlocal2
+jump ofs008b
+ofs000b:
+label
+getlocal0
+getproperty QName(ProtectedNamespace("org.puremvc.as3.patterns.mediator:Mediator"),"viewComponent")
+getlex QName(PackageNamespace("game.modules.user.view"),"HeroInfoWindowControlersUI")
+astypelate
+coerce QName(PackageNamespace("game.modules.user.view"),"HeroInfoWindowControlersUI")
+setlocal2
+getlocal2
+iffalse ofs007e
+getlocal2
+getproperty QName(PackageNamespace(""),"equipUI")
+getproperty QName(PackageNamespace(""),"visible")
+iffalse ofs0037
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"756"),"regetHeroEquipes"), 0
+getlocal0
+pushbyte 0
+initproperty QName(PrivateNamespace(null,"756"),"_currentPage")
+jump ofs0067
+ofs0037:
+getlocal2
+getproperty QName(PackageNamespace(""),"treasureUI")
+getproperty QName(PackageNamespace(""),"visible")
+iffalse ofs0051
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"756"),"regetHeroTreasures"), 0
+getlocal0
+pushbyte 0
+initproperty QName(PrivateNamespace(null,"756"),"_currentPage")
+jump ofs0067
+ofs0051:
+getlocal2
+getproperty QName(PackageNamespace(""),"elementSlotUI")
+getproperty QName(PackageNamespace(""),"visible")
+iffalse pk_equip
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"756"),"regetHeroElements"), 0
+getlocal0
+pushbyte 0
+initproperty QName(PrivateNamespace(null,"756"),"_currentPage")
+jump ofs0067
+pk_equip:
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"756"),"regetHeroEquipes"), 0
+getlocal0
+pushbyte 0
+initproperty QName(PrivateNamespace(null,"756"),"_currentPage")
+ofs0067:
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"756"),"_freshData")
+callpropvoid QName(PrivateNamespace(null,"756"),"refreshPageIndexer"), 1
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"756"),"_freshData")
+callpropvoid QName(PrivateNamespace(null,"756"),"refreshPageData"), 1
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"756"),"setPageButtonesEnable"), 0
+ofs007e:
+jump ofs00bc
+ofs0082:
+label
+jump ofs00bc
+jump ofs008b
+ofs008b:
+getlocal1
+callproperty QName(Namespace("org.puremvc.as3.interfaces:INotification"),"getName"), 0
+setlocal3
+getlex QName(PackageNamespace("game.modules.user.mediator"),"HeroesInfoMediator")
+getproperty QName(PackageNamespace(""),"REFRESH_HERO_BAG")
+getlocal3
+ifstrictne ofs00a3
+pushbyte 0
+jump ofs00af
+ofs00a3:
+jump ofs00ad
+pushbyte 1
+jump ofs00ad
+ofs00ad:
+pushbyte 1
+ofs00af:
+kill 3
+lookupswitch ofs0082, [ofs000b, ofs0082]
+ofs00bc:
+returnvoid
+end ; code
+end ; body
+end ; method

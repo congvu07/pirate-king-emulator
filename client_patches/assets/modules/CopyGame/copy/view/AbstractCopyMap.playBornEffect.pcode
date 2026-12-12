@@ -1,0 +1,76 @@
+; Pirate King emulator client patch: after each battle the map replays its enter effects with the mouse locked
+; (about 1.5 s + 0.5 s per new enemy + 1 s, and new enemies fade in for 1 s before they take clicks). Now the
+; mouse stays free and the effects are short, so the next enemy can be clicked at once.
+method
+name null
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 3
+localcount 1
+initscopedepth 10
+maxscopedepth 11
+code
+getlocal0
+pushscope
+getlex QName(PackageNamespace(""),"stage")
+iftrue ofs000a
+returnvoid
+ofs000a:
+getlex QName(PackageNamespace(""),"stage")
+pushtrue
+setproperty QName(PackageNamespace(""),"mouseChildren")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornList")
+getproperty QName(PackageNamespace(""),"length")
+iffalse ofs007a
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+coerce QName(PackageNamespace("flash.utils"),"Timer")
+dup
+iftrue ofs0033
+pop
+findpropstrict QName(PackageNamespace("flash.utils"),"Timer")
+pushbyte 100
+constructprop QName(PackageNamespace("flash.utils"),"Timer"), 1
+coerce QName(PackageNamespace("flash.utils"),"Timer")
+ofs0033:
+initproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+callpropvoid QName(PackageNamespace(""),"reset"), 0
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornList")
+getproperty QName(PackageNamespace(""),"length")
+setproperty QName(PackageNamespace(""),"repeatCount")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+getlex QName(PackageNamespace("flash.events"),"TimerEvent")
+getproperty QName(PackageNamespace(""),"TIMER")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"onTimer")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+getlex QName(PackageNamespace("flash.events"),"TimerEvent")
+getproperty QName(PackageNamespace(""),"TIMER_COMPLETE")
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"onTimerComplete")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_bornTimer")
+callpropvoid QName(PackageNamespace(""),"start"), 0
+jump ofs0089
+ofs007a:
+findpropstrict QName(PackageNamespace(""),"dispatchEvent")
+findpropstrict QName(PackageNamespace("flash.events"),"Event")
+getlex QName(PackageNamespace(""),"BORN_EFFECTS_PLAY_OVER")
+constructprop QName(PackageNamespace("flash.events"),"Event"), 1
+callpropvoid QName(PackageNamespace(""),"dispatchEvent"), 1
+ofs0089:
+returnvoid
+end ; code
+end ; body
+end ; method

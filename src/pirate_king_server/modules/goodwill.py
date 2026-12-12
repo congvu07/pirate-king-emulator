@@ -16,7 +16,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import bag, hero, item, user
+from . import active, bag, hero, item, user
 
 #: ``HeroConf``, ``UserConf``
 GOODWILL_BY_GOLD = 1000
@@ -54,6 +54,9 @@ def max_level(world: World, row: dict[str, Any]) -> int:
     return top
 
 
+CREATURE_MODEL_ID = 131  # CreatureInfoKey::modelId
+
+
 def add_goodwill(world: World, row: dict[str, Any], amount: int) -> bool:
     """``HeroObj::addGoodwill``: False (rpcfw: fails the request) once the top level is reached."""
     gw = _goodwill(row)
@@ -72,9 +75,14 @@ def add_goodwill(world: World, row: dict[str, Any], amount: int) -> bool:
             gw["exp"] = need - 1
             ok = False
             break
+    row["va_hero"]["goodwill"] = gw
     if gw["level"] != old:
         gw["upgrade_time"] = int(time.time())
-    row["va_hero"]["goodwill"] = gw
+        from . import achievements
+
+        model = int(world.table("CREATURES")[int(row["htid"])][CREATURE_MODEL_ID])  # converted forms share it
+        achievements.notify(world, int(row["uid"]), achievements.HERO_GOOD_WILL_LV, model, gw["level"])
+        achievements.notify(world, int(row["uid"]), achievements.GOOD_WILL_LEVEL, gw["level"])
     return ok
 
 
@@ -110,6 +118,10 @@ def add_goodwill_by_gold(session: Session, hid: Any) -> dict[str, str]:
         raise RpcError("fake", "goodwill is at its top level")
     world.database.update(user.TABLE, {"va_user": va}, [("uid", "=", uid)])
     hero.save(world, row)
+    active.add_times(world, uid, active.GOOD_WILL)
+    from . import festival
+
+    festival.add_ex_point(world, uid, festival.EX_GOOD_WILL)
     return {"ret": "ok"}
 
 

@@ -1,0 +1,87 @@
+; Pirate King emulator client patch: the job change window's requirement labels start at x=100 (the original
+; 161) so the longer Vietnamese labels no longer run into the numbers. Everything else is the original.
+method
+name null
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 2
+localcount 1
+initscopedepth 4
+maxscopedepth 5
+code
+getlocal0
+pushscope
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"item1")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"item2")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"item1NeedNum")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"item2NeedNum")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushshort 405
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needLevelLabel")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needLevelValue")
+pushshort 239
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needShengWangLabel")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needShengWangValue")
+pushshort 220
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needMoneyLabel")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needMoneyValue")
+pushshort 220
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needExpLabel")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ui")
+getproperty QName(PackageNamespace(""),"needExpValue")
+pushshort 220
+setproperty QName(PackageNamespace(""),"x")
+returnvoid
+end ; code
+end ; body
+end ; method

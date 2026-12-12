@@ -87,7 +87,7 @@ def build_client_frame(request: Any, *, with_checksum: bool = False) -> bytes:
 
 
 def build_server_frame(payload: Any, *, batch: bool) -> bytes:
-    body = amf3.encode(payload)
+    body = amf3.encode(payload, php=True)
     compressed = len(body) > COMPRESS_THRESHOLD
     if compressed:
         body = zlib.compress(body)

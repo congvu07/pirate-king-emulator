@@ -10,9 +10,9 @@ import logging.handlers
 from pathlib import Path
 
 from . import modules  # noqa: F401  (registers the RPC methods)
-from .battle.data import BattleData
+from .battle import rebuilt
 from .config import Settings
-from .content import legacy_stats
+from .content import army_names, client_exp, event_dates, legacy_stats, starter_heroes
 from .content.btstore import Btstore
 from .content.wordfilter import WordFilter
 from .modules import switch, task
@@ -49,13 +49,30 @@ def build_world(settings: Settings) -> World:
         raise SystemExit(f"original server files not found at {settings.game_root} (set PK_GAME_ROOT)")
     data = settings.rpcfw / "data"
     cache = settings.database.parent / "btstore-cache"
+    legacy = legacy_stats.patcher(data, cache) if settings.legacy_stats else {}
+    creatures = [legacy["CREATURES"]] if "CREATURES" in legacy else []
+    if settings.legacy_monster_hp and not settings.legacy_stats:
+        monster_hp = legacy_stats.monster_hp_patch(data, cache)
+        if monster_hp is not None:
+            creatures.append(monster_hp)
+    creatures.append(starter_heroes.patch_creatures)  # after the 2013 restore, which would undo it
+
+    def patch_creatures(table: object) -> None:
+        for patch in creatures:
+            patch(table)
+
+    btstore = Btstore(data / "btstore", cache_dir=cache,
+                      patches={**legacy, "CREATURES": patch_creatures,
+                               **client_exp.patcher(settings.client_root),
+                               **army_names.patcher(settings.client_root),
+                               **event_dates.patcher(),
+                               "TASKS": task.patch_table, "SWITCH": switch.patch_table})
     return World(
         db=open_database(settings),
-        btstore=Btstore(data / "btstore", cache_dir=cache,
-                        patches={**(legacy_stats.patcher(data, cache) if settings.legacy_stats else {}),
-                                 "TASKS": task.patch_table, "SWITCH": switch.patch_table}),
+        btstore=btstore,
         word_filter=WordFilter.load(data / "trie_filter" / "dict_file"),
-        battle_data=BattleData.load(settings.game_root / "battle" / "data"),
+        battle_data=rebuilt.load_with_fruits(settings.game_root, btstore["ITEMS"]),
+        client_root=settings.client_root,
     )
 
 
@@ -68,17 +85,31 @@ async def _run(settings: Settings) -> None:
 
         launcher = LauncherConfig(game_port=settings.port, game_host=game_host)
         web = HttpServer(settings.client_root, launcher)
-        web.portal = Portal(Accounts(world.database), web.play_page)
+        web.portal = Portal(Accounts(world.database), web.play_page, world=world,
+                            client_root=settings.client_root)
         servers.append(await start_http(settings.host, settings.http_port, web))
-        log.info("website at http://<this machine's address>:%d/ (log in, Start game, pick the server)",
+        log.info("website at http://<this machine's address>:%d/ (log in, Play, pick the server)",
                  settings.http_port)
     try:
         await asyncio.gather(*(s.serve_forever() for s in servers))
     finally:
         for s in servers:
             s.close()
+        _log_off_everyone(world)
         if world.db is not None:
             world.db.close()
+
+
+def _log_off_everyone(world: World) -> None:
+    """On shutdown, run each connected player's logoff (online time and the like) while the database is still
+    open; their connections are cancelled only afterwards, so the listeners are taken off to run once."""
+    for session in list(world.sessions):
+        listeners, session.on_close = list(session.on_close), []
+        for listener in listeners:
+            try:
+                listener(session)
+            except Exception:
+                log.exception("logoff on shutdown failed (uid=%s)", session.uid)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -99,6 +130,15 @@ def main(argv: list[str] | None = None) -> None:
                                                             encoding="utf-8")
         file_handler.setFormatter(logging.Formatter(log_format))
         logging.getLogger().addHandler(file_handler)
+        # Every request, answer and push in logs/requests.log, always (not on the console), so a problem met in
+        # the game can be traced afterwards without restarting the server in debug mode.
+        traffic = logging.getLogger("pirate_king_server.requests")
+        traffic.setLevel(logging.INFO)
+        traffic.propagate = False
+        traffic_handler = logging.handlers.RotatingFileHandler("logs/requests.log", maxBytes=20_000_000,
+                                                               backupCount=5, encoding="utf-8")
+        traffic_handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        traffic.addHandler(traffic_handler)
     if args.command == "run":
         with contextlib.suppress(KeyboardInterrupt):
             asyncio.run(_run(settings))

@@ -12,7 +12,7 @@ from typing import Any
 from ..rpc import Access, RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import arena, city, dress, formation, guild, hero, ride, soul, switch
+from . import achievements, arena, city, dress, formation, guild, hero, ride, soul, switch
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ INIT_MASTER_HERO_LEVEL = 1
 INIT_EXPERIENCE = 10_000_000
 INIT_FOOD = 0
 INIT_BELLY = 100_000_000
-INIT_GOLD = 100_000_000
+INIT_GOLD = 500_000  # 🧪 the repack (UserConf::INIT_GOLD) gave 100,000,000; lowered at the player's request
 INIT_VIP = 9
 INIT_PRESTIGE = 4_000_000
 INIT_EXECUTION = 1_800_000_000
@@ -213,12 +213,15 @@ def get_users(session: Session) -> list[dict[str, Any]]:
         user["level"] = masters.get(user["master_hid"], {}).get("level", 1)
         del user["master_hid"]
         user.update(guild.login_info(world, user["uid"]))
-        # EnAchievements::getUserTitle; achievements are not ported yet, so nobody has a title.
-        user["title"] = 0
-        user["show_title_id"] = 0
-        # Boss towns are not ported: a character last seen in one goes back to town (Boss::canEnter == false).
-        if user["last_place_type"] == LastPlace.BOSS:
-            user["last_place_type"] = LastPlace.TOWN
+        # EnAchievements::getUserTitle
+        user["title"] = user["show_title_id"] = achievements.shown_title(world, user["uid"], own=True)
+        if user["last_place_type"] == LastPlace.BOSS:  # back to town once the boss is over (Boss::canEnter)
+            from . import boss
+
+            boss_id = int(user["last_place_data"])
+            if not (boss.is_boss_town(world, boss_id) and boss.is_boss_time(world, boss_id)
+                    and boss.boss(world, boss_id)["hp"] > 0):
+                user["last_place_type"] = LastPlace.TOWN
         result.append(user)
     return result
 
@@ -257,59 +260,51 @@ def create_user(session: Session, utid: Any, uname: Any) -> str:
     if db.count(TABLE, [("pid", "=", pid), *_alive(now)]) >= MAX_USER_NUM:
         raise RpcError("fake", "too many characters")
 
-    x, y = city.birth_coordinate(world, city.DEFAULT_TOWN_ID)
-    # Execution (stamina) regenerates on the half hour; it counts from the start of the current hour.
-    execution_time = int(time.mktime(time.localtime(now)[:4] + (0, 0) + time.localtime(now)[6:]))
-    va_user: dict[str, Any] = {"heroes": list(INIT_ALL_HERO), "state": {}, "recruit_hero_order": [], "login_date": []}
-    user: dict[str, Any] = {
-        "uname": uname, "pid": pid, "utid": utid, "status": Status.OFFLINE, "dtime": DTIME_NOT_DEL,
-        "create_time": now, "tid": 0, "birthday": 0, "master_hid": 0, "group_id": INIT_GROUP_ID, "guild_id": 0,
-        "cur_execution": INIT_EXECUTION, "execution_time": execution_time, "last_buy_execution_time": 0,
-        "last_date_buy_execution_num": 0, "fight_cdtime": 0, "protect_cdtime": 0, "protect_cdtime_base": 0,
-        "atk_value": INIT_ATK_VALUE, "cur_formation": formation.INIT_FORMATION_ID, "vip": INIT_VIP,
-        "recruit_num": 0, "watch_num": 0, "belly_num": INIT_BELLY, "gold_num": INIT_GOLD, "reward_point": 0,
-        "gift_cash": 0, "prestige_num": INIT_PRESTIGE, "experience_num": INIT_EXPERIENCE, "food_num": INIT_FOOD,
-        "blood_package": 0, "last_place_type": LastPlace.TOWN, "last_xy": city.combine_xy(x, y),
-        "last_town_id": city.DEFAULT_TOWN_ID, "last_salary_time": 0, "copy_id": 0, "last_copy_time": 0,
-        "copy_execution": 0, "copy_execution_time": 0, "achieve_point": 0, "last_achieve_time": 0,
-        "last_login_time": 0, "online_accum_time": 0, "ban_chat_time": 0, "last_place_data": 0, "mute": 0,
-        "gem_exp": DEFAULT_GEM_EXP, "visible_type": DEFAULT_VISIBLE_TYPE, "show_dress": SHOW_DRESS,
-        "msg": DEFAULT_MSG, "va_user": va_user,
-    }
-    uid = db.next_id("uid")
-    user["uid"] = uid
-
     try:
-        with db.transaction():
-            if db.insert(TABLE, user, ignore=True) != 1:
-                _set_random_name_status(world, uname, RANDOM_NAME_USED)
-                return "name_used"
-            htid = USER_INFO[utid][1]
-            master_hid = hero.recruit_for_init(world, uid, htid, {"level": INIT_MASTER_HERO_LEVEL})
-            va_user["heroes"].append(htid)
-            va_user["recruit_hero_order"].append(master_hid)
-            for extra in INIT_RECRUIT_HERO:
-                va_user["recruit_hero_order"].append(hero.recruit_for_init(world, uid, extra))
-            db.update(TABLE, {"va_user": va_user, "master_hid": master_hid}, [("uid", "=", uid)])
-            _set_random_name_status(world, uname, RANDOM_NAME_USED)
-            formation.add_new_formation(world, uid, formation.INIT_FORMATION_ID, master_hid)
+        uid = insert_character(world, pid, utid, uname)
     except Exception:
         # rpcfw answers name_used for any failure here as well.
         log.exception("pid %d: creating %r failed", pid, uname)
+        return "name_used"
+    if uid is None:
+        _set_random_name_status(world, uname, RANDOM_NAME_USED)
         return "name_used"
     log.info("pid %d created character %s (uid %d, utid %d)", pid, uname, uid, utid)
     return "ok"
 
 
+#: ``UserConf::SUSPEND_DAY``: how long a deleted character can still be taken back (about a minute)
+SUSPEND_DAY = 0.000694
+
+
+@rpc("user.delUser", Access.CONNECTED)
+def del_user(session: Session, uid: Any) -> str:
+    """``UserLogic::delUser``: the account's character is put aside (``SUSPEND``) and gone for good after
+    ``SUSPEND_DAY`` (rpcfw's ``user.clearUser`` timer; here the character list leaves out a character whose ``dtime``
+    has passed, as rpcfw's did). The client of this version has no button for it."""
+    db = session.world.database
+    pid = _require_pid(session)
+    now = int(time.time())
+    user = db.select_one(TABLE, ["status"], [("uid", "=", int(uid)), ("pid", "=", pid), *_alive(now)])
+    if user is None or user["status"] not in (Status.OFFLINE, Status.ONLINE):
+        return "fake"
+    if session.uid == int(uid):
+        return "fail"  # 🧪 not the character playing now
+    dtime = now + int(SUSPEND_DAY * 86400)
+    db.update(TABLE, {"status": Status.SUSPEND, "dtime": dtime, "tid": 0}, [("uid", "=", int(uid))])
+    return "ok"
+
+
 @rpc("user.cancelDel", Access.CONNECTED)
 def cancel_del(session: Session, uid: Any) -> str:
-    """``UserLogic::cancelDel``. Character deletion itself is off in this repack (``UserConf::ENABLE_DEL``)."""
+    """``UserLogic::cancelDel``: takes a deleted character back while it is put aside. 🧪 Its ``dtime`` goes back
+    to "never" (rpcfw set 0, which would have hidden the character for good)."""
     db = session.world.database
     _require_pid(session)
     user = db.select_one(TABLE, ["status", "tid"], [("uid", "=", int(uid)), *_alive(int(time.time()))])
     status = user["status"] if user else Status.DELETED
     if status == Status.SUSPEND:
-        db.update(TABLE, {"status": Status.OFFLINE, "dtime": 0, "tid": 0}, [("uid", "=", int(uid))])
+        db.update(TABLE, {"status": Status.OFFLINE, "dtime": DTIME_NOT_DEL, "tid": 0}, [("uid", "=", int(uid))])
         return "ok"
     if status == Status.DELETED:
         return "user_not_found"
@@ -354,18 +349,36 @@ def user_login(session: Session, uid: Any) -> str:
         "global.group_id": user["group_id"],
         "global.visibleCount": VISIBLE_COUNT[user["visible_type"]],
     })
+    # 🧪 Experience already past the next level (the main characters' table now follows the client's lower one,
+    # content/client_exp.py) levels up now, not at the next gain.
+    master_row = hero.master_row(world, uid)
+    hero.add_exp(world, master_row, 0, int(master_row["level"]))
     master = hero.get_heroes(world, [user["master_hid"]], ["level"]).get(user["master_hid"], {})
     session.values["global.level"] = master.get("level", 1)
 
     if int(user["last_login_time"]) == 0:
         _first_login(world, uid)
     switch.repair(world, uid)
-    from . import auto_atk
+    from . import auto_atk, boss, groupwar, npcresource, olympic, port, reward, reward_gift, treasure, world_resource
 
+    treasure.on_login(world, uid)  # TreasureLogic::fixTreasure: land an overdue treasure ship
+    guild.on_login(world, uid, session, int(user["last_login_time"]))  # GuildLogic::initGuild
+    guild.banquet_due(world, uid)  # 🧪 a banquet reward whose timer was lost
+    port.expire_held(world, uid)  # rpcfw's dueResource timer tasks: points whose time ran out while away
     auto_atk.on_login(session)  # wins of the campaign auto-battle due while away, before stamina regenerates
     current_execution(world, uid)  # calcExecution
     extra_execution(world, uid)  # free tokens and a full blood package after each reset time
-    # Not ported yet (see User::userLogin): the daily rewards.
+    reward_gift.login(world, uid)  # RewardGiftLogic::login: the online-time gift starts timing
+    reward.sprfest_login(world, uid)  # SpringFestivalWelfareLogic::login: a login day
+    npcresource.run_due(world, session)  # 🧪 the mines' timers go on after a server restart
+    olympic.run_due(world)  # 🧪 the Olympics' daily jobs (rpcfw's crontab) and their timer
+    boss.run_due(world)  # 🧪 the bots of rounds ended while nobody called the boss
+    groupwar.run_due(world)  # 🧪 the camp war's halves (rpcfw's crontab) and their timer
+    world_resource.run_due(world)  # 🧪 the guild resource battles' timers (rpcfw's TimerTask, crontab)
+    world_resource.chat_for_login(world, uid)  # chatBattle4UserLogin
+    from . import arena
+
+    arena.run_due(world)  # 🧪 the arena's reward rounds (rpcfw's crontab) and their timer
     _init_va_user(va_user, now)
     login_dates = [d for d in va_user.get("login_date", []) if isinstance(d, int)]
     today = int(time.strftime("%Y%m%d", time.localtime(now)))
@@ -374,8 +387,53 @@ def user_login(session: Session, uid: Any) -> str:
     va_user["login_date"] = login_dates
     db.update(TABLE, {"status": Status.ONLINE, "last_login_time": now, "va_user": va_user}, [("uid", "=", uid)])
     session.on_close.append(_logoff)
+    from . import friend
+
+    friend.notify(session, Status.ONLINE)  # FriendLogic::loginNotify
     log.info("uid %d (%s) logged in", uid, user["uname"])
     return "ok"
+
+
+def insert_character(world: World, pid: int, utid: int, uname: str, values: dict[str, Any] | None = None,
+                     master_level: int = INIT_MASTER_HERO_LEVEL) -> int | None:
+    """``UserLogic::createUser``'s rows: the character (``values`` overriding the starting columns), its main
+    character hero and first formation. Returns the uid, or None when the name is taken."""
+    db = world.database
+    now = int(time.time())
+    x, y = city.birth_coordinate(world, city.DEFAULT_TOWN_ID)
+    # Execution (stamina) regenerates on the half hour; it counts from the start of the current hour.
+    execution_time = int(time.mktime(time.localtime(now)[:4] + (0, 0) + time.localtime(now)[6:]))
+    va_user: dict[str, Any] = {"heroes": list(INIT_ALL_HERO), "state": {}, "recruit_hero_order": [], "login_date": []}
+    user: dict[str, Any] = {
+        "uname": uname, "pid": pid, "utid": utid, "status": Status.OFFLINE, "dtime": DTIME_NOT_DEL,
+        "create_time": now, "tid": 0, "birthday": 0, "master_hid": 0, "group_id": INIT_GROUP_ID, "guild_id": 0,
+        "cur_execution": INIT_EXECUTION, "execution_time": execution_time, "last_buy_execution_time": 0,
+        "last_date_buy_execution_num": 0, "fight_cdtime": 0, "protect_cdtime": 0, "protect_cdtime_base": 0,
+        "atk_value": INIT_ATK_VALUE, "cur_formation": formation.INIT_FORMATION_ID, "vip": INIT_VIP,
+        "recruit_num": 0, "watch_num": 0, "belly_num": INIT_BELLY, "gold_num": INIT_GOLD, "reward_point": 0,
+        "gift_cash": 0, "prestige_num": INIT_PRESTIGE, "experience_num": INIT_EXPERIENCE, "food_num": INIT_FOOD,
+        "blood_package": 0, "last_place_type": LastPlace.TOWN, "last_xy": city.combine_xy(x, y),
+        "last_town_id": city.DEFAULT_TOWN_ID, "last_salary_time": 0, "copy_id": 0, "last_copy_time": 0,
+        "copy_execution": 0, "copy_execution_time": 0, "achieve_point": 0, "last_achieve_time": 0,
+        "last_login_time": 0, "online_accum_time": 0, "ban_chat_time": 0, "last_place_data": 0, "mute": 0,
+        "gem_exp": DEFAULT_GEM_EXP, "visible_type": DEFAULT_VISIBLE_TYPE, "show_dress": SHOW_DRESS,
+        "msg": DEFAULT_MSG, "va_user": va_user, **(values or {}),
+    }
+    uid = db.next_id("uid")
+    user["uid"] = uid
+    with db.transaction():
+        if db.insert(TABLE, user, ignore=True) != 1:
+            return None
+        htid = USER_INFO[utid][1]
+        master_hid = hero.recruit_for_init(world, uid, htid, {"level": master_level})
+        va_user["heroes"].append(htid)
+        va_user["recruit_hero_order"].append(master_hid)
+        for extra in INIT_RECRUIT_HERO:
+            va_user["recruit_hero_order"].append(hero.recruit_for_init(world, uid, extra))
+        db.update(TABLE, {"va_user": va_user, "master_hid": master_hid}, [("uid", "=", uid)])
+        _set_random_name_status(world, uname, RANDOM_NAME_USED)
+        formation.add_new_formation(world, uid, formation.INIT_FORMATION_ID, master_hid)
+    return uid
 
 
 def _first_login(world: World, uid: int) -> None:
@@ -396,8 +454,8 @@ def _first_login(world: World, uid: int) -> None:
 
 def _logoff(session: Session) -> None:
     """``UserLogic::userLogoff``: status and where the character stands (its town and position, or the last town
-    it was in at its birth point). Guild clubs, boss towns and abyss dungeons are not ported, so every character is
-    saved as standing in a town."""
+    it was in at its birth point). In the guild club or a boss scene, that place is kept (``LAST_PLACE_CLUB`` /
+    ``LAST_PLACE_BOSS``) with the town it was entered from; an abyss run ends on logging off (``abysscopy``)."""
     uid = session.uid
     if uid is None or session.world.db is None:
         return
@@ -405,8 +463,20 @@ def _logoff(session: Session) -> None:
     where = city.position(session)
     city.leave(session)
     fields: dict[str, Any] = {"status": Status.OFFLINE, "last_place_type": LastPlace.TOWN}
-    if where is not None and where[0] in world.table("TOWN"):
+    here = where[0] if where is not None else 0
+    login_time = int(session.values.get("global.login_time") or 0)
+    if login_time:  # getOnlineAccumTime
+        accum = int(get_fields(world, uid, ["online_accum_time"])["online_accum_time"])
+        fields["online_accum_time"] = accum + max(0, int(time.time()) - login_time)
+    if where is not None and where[0] in world.table("TOWN") and where[0] not in world.table("BOSS"):
         town_id, x, y = where
+    elif here and (city.is_guild_club(here) or here in world.table("BOSS")):  # the club or a boss scene
+        town_id = int(session.values.get(city.SESSION_LAST_TOWN) or 0) or int(
+            get_fields(world, uid, ["last_town_id"])["last_town_id"]) or city.DEFAULT_TOWN_ID
+        fields["last_place_type"] = LastPlace.CLUB if city.is_guild_club(here) else LastPlace.BOSS
+        if fields["last_place_type"] == LastPlace.BOSS:
+            fields["last_place_data"] = here
+        x, y = city.split_xy(int(get_fields(world, uid, ["last_xy"])["last_xy"]))  # the position is kept
     else:
         town_id = int(session.values.get(city.SESSION_LAST_TOWN) or 0)
         if not town_id:
@@ -415,6 +485,11 @@ def _logoff(session: Session) -> None:
     fields["last_town_id"] = town_id
     fields["last_xy"] = city.combine_xy(x, y)
     world.database.update(TABLE, fields, [("uid", "=", uid)])
+    from . import friend, reward_gift, status
+
+    status.holidays_logoff(world, uid)  # RewardHolidaysLogic::logoff
+    friend.notify(session, Status.OFFLINE)  # FriendLogic::logoffNotify
+    reward_gift.logoff(world, uid)  # RewardGiftLogic::logoff
 
 
 def _init_va_user(va_user: dict[str, Any], now: int) -> None:
@@ -448,11 +523,86 @@ def add_resource(world: World, uid: int, column: str, amount: int) -> bool:
     if cap is not None and amount > 0:
         value = min(value, max(cap, int(row[column])))  # a gain never passes the cap (nor lowers what is over it)
     db.update(TABLE, {column: value}, [("uid", "=", uid)])
+    kind = {"belly_num": achievements.MAX_BELLY, "prestige_num": achievements.MAX_PRESTIGE,
+            "experience_num": achievements.MAX_EXPERIENCE}.get(column)
+    if kind is not None and amount:  # UserObj::update
+        achievements.notify(world, uid, kind, value)
+    if column == "prestige_num" and amount:  # UserObj::update: TaskNotify::userPrestigeChange
+        from . import task
+
+        task.notify_level_change(world, uid)
     if column == "gold_num" and amount < 0:
         from . import daytask
 
         daytask.notify(world, uid, daytask.COST_GOLD)
+        _sum_spend_gold(world, uid, -int(amount))
     return True
+
+
+def _sum_spend_gold(world: World, uid: int, gold: int) -> None:
+    """``UserObj::sumSpendGold``: gold spent per day (``va_user.spend_gold``, ``YYYYMMDD`` -> gold)."""
+    va = get_fields(world, uid, ["va_user"])["va_user"]
+    va = dict(va) if isinstance(va, dict) else {}
+    today = time.strftime("%Y%m%d")
+    spent = {str(k): int(v) for k, v in dict(va.get("spend_gold") or {}).items()}
+    spent[today] = spent.get(today, 0) + gold
+    va["spend_gold"] = spent
+    world.database.update(TABLE, {"va_user": va}, [("uid", "=", uid)])
+
+
+def spent_gold_since(world: World, uid: int, day: str) -> int:
+    """``Spend::getSpendGold``: the gold spent from ``day`` (``YYYYMMDD``) on."""
+    va = get_fields(world, uid, ["va_user"])["va_user"]
+    spent = dict(va.get("spend_gold") or {}) if isinstance(va, dict) else {}
+    return sum(int(v) for k, v in spent.items() if str(k) >= day)
+
+
+#: ``MailTemplateID::VIP_UP``
+MAIL_VIP_UP = 1301
+
+
+def add_gold_for_pay(world: World, uid: int, gold: int, order_id: str = "") -> int:
+    """``User::addGold4BBpay`` (``User4BBpayDao::update``): a top-up. Adds the gold, sets the VIP level from the sum of
+    every top-up (``VIP.total_cost``), keeps the order in ``t_bbpay_gold``, tells the client if the character is
+    online, and announces a VIP rise (chat and mail). Returns the new VIP level. Gold past the 2,000,000,000 cap
+    is refused (``RpcError``) before anything changes. The website's exchange page uses it (``net/portal``)."""
+    if gold <= 0:
+        raise RpcError("fake", "top-up gold must be positive")
+    row = world.database.select_one(TABLE, ["gold_num", "vip"], [("uid", "=", uid)])
+    if row is None:
+        raise RpcError("sys", f"user {uid} not found")
+    total = int(row["gold_num"]) + gold
+    if total > RESOURCE_MAX["gold_num"]:
+        raise RpcError("fake", "gold would pass its cap")
+    charged = world.database.conn.execute("SELECT SUM(gold_num) FROM t_bbpay_gold WHERE uid = ?",
+                                          (uid,)).fetchone()[0]
+    charged = int(charged or 0) + gold
+    vip = 0
+    for entry in world.table("VIP").values():
+        if int(entry["total_cost"]) > charged:
+            break
+        vip = int(entry["vip_lv"])
+    old_vip = int(row["vip"])
+    vip = max(vip, old_vip)  # 🧪 never lowers a VIP level set otherwise (the GM tool); rpcfw overwrote it
+    now = int(time.time())
+    with world.database.transaction():
+        world.database.update(TABLE, {"gold_num": total, "vip": vip}, [("uid", "=", uid)])
+        world.database.insert("t_bbpay_gold", {
+            "order_id": order_id or f"{now}{uid}{random.randint(10, 99)}", "uid": uid, "gold_num": gold,
+            "gold_ext": 0, "status": 1, "mtime": now, "level": master_level(world, uid), "order_type": 0})
+    session = world.session_of(uid)
+    if session is not None:
+        city._send(session, session, "re.user.updateUser", {"gold_num": total, "vip": vip, "charge_gold": charged})
+        from . import status
+
+        city._send(session, session, "re.user.isGetPayReward", status.pay_reward(world, uid))
+    if vip > old_vip:
+        from . import chat_template, mail
+
+        chat_template.vip_level_up(world, uid, vip, banner=False)
+        chat_template.vip_level_up(world, uid, vip, banner=True)
+        mail.send_system(world, uid, MAIL_VIP_UP, [vip])
+    return vip
 
 
 def get_fields(world: World, uid: int, fields: list[str]) -> dict[str, Any]:
@@ -509,9 +659,9 @@ def get_user(session: Session) -> dict[str, Any]:
     if info["guild_id"]:
         guild_row = db.select_one("t_guild", ["name"], [("guild_id", "=", info["guild_id"])])
         info["guild_name"] = guild_row["name"] if guild_row else ""
-    info["title"] = 0  # AchievementsLogic::getShowName: achievements are not ported
+    info["title"] = achievements.shown_title(world, uid, own=True)  # AchievementsLogic::getShowName
     info["can_arena_num"], info["arena_cdtime"] = arena.can_challenge_num_and_cdtime(world, uid)
-    # EnPractice::getPracticeLastSec: -1 while idle training is locked; 0 = not training (training not ported).
+    # EnPractice::getPracticeLastSec: -1 while idle training is locked; 0 = not training.
     info["practice_last_time"] = practice.last_seconds(world, uid)
     info["login_time"] = session.values.get("global.login_time", 0)
     charge = db.conn.execute("SELECT SUM(gold_num) FROM t_bbpay_gold WHERE uid = ?", (uid,)).fetchone()[0]
@@ -537,7 +687,8 @@ def get_user(session: Session) -> dict[str, Any]:
     info["va_user"] = va_user
     info["show_vip"] = 1
     info["elvesinfo"] = []
-    # Not ported: TreasureLogic::fixTreasure and the merged-server login counter.
+    # TreasureLogic::fixTreasure runs at login (treasure.on_login); the merged-server login counter has nothing to
+    # count on a server never merged.
     return info
 
 
@@ -631,6 +782,13 @@ def add_blood_package(world: World, uid: int, num: int) -> bool:
         for row in hero.recruited(world, uid).values():
             hero.set_to_max_hp(world, row)
     return True
+
+
+def full_blood_package(world: World, uid: int) -> None:
+    """``UserObj::fullBloodPackage``: the package filled to its (new) maximum."""
+    diff = max_blood_package(world, uid) - int(get_fields(world, uid, ["blood_package"])["blood_package"])
+    if diff > 0:
+        add_blood_package(world, uid, diff)
 
 
 def sub_fit_blood_package(world: World, uid: int, num: int) -> int:

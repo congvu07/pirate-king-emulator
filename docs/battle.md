@@ -90,6 +90,36 @@ Team 1 loses ("F") if it is wiped out, a team-1 hp condition is met, or the roun
 fight. Otherwise, with `cost` = % of team 1's hp lost: SSS if round < 5 or cost < 6; SS (7, 11); S (9, 16);
 A (10, 21); B (11, 31); C (12, 41); else D. PHP maps SSS..F to 1..9.
 
+## Rebuilt skills 🧪
+
+176 devil fruits and elements name 1,081 skills `skill.csv` lacks (the original battle server could not load this
+`skill.csv` at all). `battle/rebuilt.py` adds them at start-up, in memory, from two GM-tool files: `skill.xml` (every
+skill's design line, `name,kind,category,target,damage,effect,,rage,...,weight`) and
+`toolCompareXmls/XMLS-CN/buffer.xml` (the client's buffer list: names and the ids it has icons for).
+`python -m pirate_king_server.battle.rebuilt` lists every rebuilt skill with its status.
+
+* **Attacks** (`物理攻击`, about 600): a copy of an existing skill of the same kind/target/damage/rage, with the design
+  line's trigger weight. The effect is the existing buffer of that name, or a copy of the nearest poison/burn of the
+  grid with the chance (`N率` = N × 20%) and rounds the name gives. 464 skills in all are **faithful** this way.
+  Guessed: paralysis (`麻痹`) is a faint, as the table's own `罗级麻痹1级`; 天马蜘蛛 stuns every target hit for one
+  round; 碎裂催眠 takes 35 rage at 50%.
+* **Passives** (`被动技能`, about 480): **guessed** from the items' descriptions, values interpolated from level 0
+  to 10. Kinds: first-time bonuses and reductions, bonuses on conditions (target rage or hp, own hp lost), heal or
+  rage on a kill, lifesteal, status immunities by round and chance, revive, revenge marks, armour break.
+  `src/pirate_king_server/battle/rebuilt.py` has the table (`_FAMILIES`) with each family's rule and values.
+  The test fruits (`天赋晋升`, `自残专用`, ...) have no description and do nothing.
+
+Buffers keep the client's id when it has one for that name (so its icon shows); helper buffers get ids from 9000000.
+Four effects exist only for them (`engine.EXT_*`):
+
+* `0x1000 | f`: adds to effect `f`'s field (`0x39`..`0x40`, `0x2D`) for the current strike only;
+* `0x2000`: refuse buffers of one status kind (stun, petrify, freeze, paralysis, charm, chaos, silence, seal healing,
+  poison, weakness; told apart by buffer name and effect) while it lasts;
+* `0x2001`: apply buffer `data` to the fighter being struck;
+* `0x2002`: a fall to 0 hp leaves the fighter at `data` hp (shown as a heal), `effectCount` times.
+
+Their scripts may read `target`, the fighter the receiver is striking (0 for every field when none).
+
 ## Results and records
 
 `doHero` returns `{"server": {round, team1/team2: [{hid, hp, costHp}], appraisal, uid1, uid2, brid, reward},

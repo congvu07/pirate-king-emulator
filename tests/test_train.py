@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import time
+import zipfile
 from typing import Any
 
 import pytest
-from test_gameplay import _character
+from test_gameplay import _character, _pushes
 from test_user import call, pytestmark  # noqa: F401
 
 from pirate_king_server.modules import hero, sailboat, switch, train, user
@@ -68,3 +70,38 @@ async def test_training(world: World) -> None:
 
     assert await call(s, "train.stopTrain", hid) == "ok"
     assert not train.is_training(world, uid, hid)
+
+
+def test_client_counts_training_at_the_server_rates(world: World) -> None:
+    """The client counts a training's experience itself: it is served the server's rates (Kuja 2099999999, not its
+    own 50000), and each one comes back exactly from the rate a training is sent with (it finds the mode by it)."""
+    from pirate_king_server.net.xml_package import repair_package
+
+    ratios = world.table("TRAIN_ROOM")["train_lv_ratio"]
+    assert tuple(int(ratios[mode]) for mode in sorted(ratios)) == train.EXP_RATES
+    assert all(rate / train.LITTLE_WHITE_PERCENT * train.LITTLE_WHITE_PERCENT == rate for rate in train.EXP_RATES)
+    package = repair_package((world.client_root / "assets" / "xmls" / "xmls.txt").read_bytes())
+    with zipfile.ZipFile(io.BytesIO(package)) as served:
+        room = served.read("roomconfig.xml").decode()
+    assert "<expRate_pergrade>" + ",".join(map(str, train.EXP_RATES)) + "</expRate_pergrade>" in room
+
+
+async def test_rapid_at_the_cap_tells_the_level(world: World) -> None:
+    """A crewmate already at the main character's level: rapid training answers its real level and spends nothing
+    (the client's window may still show it lower, see train._at_cap), with the real amounts pushed after."""
+    s = await _character(world, 7962)
+    uid = s.uid or 0
+    switch.open_switches(world, uid, [sailboat.SWITCH_BOAT, train.SWITCH_TRAIN])
+    await call(s, "sailboat.openNewCabin", sailboat.TRAIN_ROOM)
+    hid = int((await _crewmate(s))["hid"])
+    await call(s, "train.startTrain", hid, 1, 1)
+    master_level = user.master_level(world, uid)
+    world.database.update("t_hero", {"level": master_level, "exp": 0}, [("hid", "=", hid)])
+    world.database.update("t_user", {"experience_num": 1000, "gold_num": 5000}, [("uid", "=", uid)])
+    sent = _pushes(s)
+    assert await call(s, "train.rapidByTimes", hid, 10) == {"times": 0, "lv": master_level, "exp": 0}
+    assert await call(s, "train.rapidByGold", hid) == {"lv": master_level, "exp": 0}
+    fields = user.get_fields(world, uid, ["experience_num", "gold_num"])
+    assert (int(fields["experience_num"]), int(fields["gold_num"])) == (1000, 5000)
+    pushed = [payload for name, payload in sent if name == "re.user.updateUser"]
+    assert pushed and pushed[-1] == {"gold_num": 5000, "experience_num": 1000}

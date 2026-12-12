@@ -106,3 +106,37 @@ async def test_logoff_saves_the_position(world: World) -> None:
 def _close(s: Session) -> None:
     for listener in s.on_close:
         listener(s)
+
+
+async def test_pet_walks_in_town(world: World) -> None:
+    from test_pet import _hatch, _pet_room
+
+    a, uid = await _pet_room(world, 40011, "Chopper")
+    pid = await _hatch(world, a, uid)
+    assert await call(a, "pet.equip", pid) == "ok"
+    b = await _character(world, 40012, 1, "Robin")
+    sent_a, sent_b = _pushes(a), _pushes(b)
+
+    await call(a, "city.enterTown", 1, 10, 19)
+    (first,) = _of(sent_a, city.ADD_PLAYER)
+    (own_pet,) = [e for e in first if e["pid"]]
+    assert own_pet["uid"] == uid and own_pet["pid"] == pid and own_pet["extra"]["tid"] == 1
+    assert own_pet["extra"]["name"]
+
+    await call(b, "city.enterTown", 1, 12, 20)
+    await _settle()
+    (b_view,) = _of(sent_b, city.ADD_PLAYER)
+    assert {(e["uid"], e["pid"]) for e in b_view if e["uid"] == uid} == {(uid, 0), (uid, pid)}
+
+    path = [city.combine_xy(11, 19)]
+    await call(a, "town.move", pid, path)
+    await call(a, "town.move", pid + 1, path)  # not its pet: ignored
+    await _settle()
+    assert _of(sent_b, city.MOVE) == [[uid, pid, path]]
+
+    assert await call(a, "pet.unequip") == "ok"
+    await _settle()
+    assert [{"uid": uid, "pid": pid}] in _of(sent_b, city.DEL_PLAYER)
+    await call(a, "city.leaveTown")
+    await _settle()
+    assert _of(sent_b, city.DEL_PLAYER)[-1] == [{"uid": uid, "pid": 0}]

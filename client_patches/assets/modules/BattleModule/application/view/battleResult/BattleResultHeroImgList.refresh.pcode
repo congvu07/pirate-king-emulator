@@ -1,0 +1,125 @@
+; Pirate King emulator client patch: battle result window. The heroes' experience cells are laid out 3 a row
+; in a box with room for 2 rows (140 px); with 7-9 heroes the third row ran into the hp lines. When the grid is
+; taller than 140 px the list is scaled down to fit (both ways, keeping its proportions); 1-6 heroes unchanged.
+method
+name null
+flag HAS_OPTIONAL
+param TypeName(QName(PackageNamespace("__AS3__.vec"),"Vector")<QName(PackageNamespace("model"),"HeroBattleRewardData")>)
+param QName(PackageNamespace(""),"Boolean")
+param QName(PackageNamespace(""),"Boolean")
+optional True()
+optional False()
+returns QName(PackageNamespace(""),"void")
+
+body
+maxstack 3
+localcount 7
+initscopedepth 10
+maxscopedepth 11
+
+code
+getlocal0
+pushscope
+pushbyte 0
+setlocal 4
+pushundefined
+coerce_a
+setlocal 5
+pushbyte 0
+setlocal 6
+getlocal0
+getlocal2
+setproperty QName(PrivateNamespace(null,"58"),"useAnimation")
+getlocal1
+iffalse ofs0097
+getlocal1
+getproperty QName(PackageNamespace(""),"length")
+convert_i
+setlocal 4
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+callpropvoid QName(PackageNamespace(""),"dispose"), 0
+pushbyte 0
+setlocal 6
+jump ofs0087
+ofs002e:
+label
+getlocal3
+iftrue ofs004b
+findpropstrict QName(PackageNamespace("application.view.battleResult"),"BattleResultHeroImg")
+constructprop QName(PackageNamespace("application.view.battleResult"),"BattleResultHeroImg"), 0
+coerce_a
+setlocal 5
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+pushbyte 15
+setproperty QName(PackageNamespace(""),"rowSpace")
+jump ofs005e
+ofs004b:
+findpropstrict QName(PackageNamespace("application.view.battleResult"),"BattleResultStrongWorldHeroImg")
+constructprop QName(PackageNamespace("application.view.battleResult"),"BattleResultStrongWorldHeroImg"), 0
+coerce_a
+setlocal 5
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+pushbyte 8
+setproperty QName(PackageNamespace(""),"rowSpace")
+ofs005e:
+getlocal 5
+getlocal2
+setproperty Multiname("useAnimation",[PrivateNamespace(null,"58"),PackageNamespace(""),PackageNamespace("application.view.battleResult"),PrivateNamespace(null,"204"),PackageInternalNs("application.view.battleResult"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlocal 5
+pushfalse
+setproperty Multiname("mouseEnabled",[PrivateNamespace(null,"58"),PackageNamespace(""),PackageNamespace("application.view.battleResult"),PrivateNamespace(null,"204"),PackageInternalNs("application.view.battleResult"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlocal 5
+pushfalse
+setproperty Multiname("mouseChildren",[PrivateNamespace(null,"58"),PackageNamespace(""),PackageNamespace("application.view.battleResult"),PrivateNamespace(null,"204"),PackageInternalNs("application.view.battleResult"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+getlocal 5
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal 5
+getlocal1
+getlocal 6
+getproperty MultinameL([PrivateNamespace(null,"58"),PackageNamespace(""),PackageNamespace("application.view.battleResult"),PrivateNamespace(null,"204"),PackageInternalNs("application.view.battleResult"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+setproperty Multiname("data",[PrivateNamespace(null,"58"),PackageNamespace(""),PackageNamespace("application.view.battleResult"),PrivateNamespace(null,"204"),PackageInternalNs("application.view.battleResult"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("application.view.battleResult:BattleResultHeroImgList"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+inclocal_i 6
+ofs0087:
+getlocal 6
+getlocal 4
+iflt ofs002e
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+callpropvoid QName(PackageNamespace(""),"refresh"), 0
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+getproperty QName(PackageNamespace(""),"height")
+pushshort 140
+ifngt ofspk1
+getlocal0
+pushshort 140
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+getproperty QName(PackageNamespace(""),"height")
+divide
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal0
+pushshort 140
+getlocal0
+getproperty QName(PrivateNamespace(null,"58"),"container")
+getproperty QName(PackageNamespace(""),"height")
+divide
+setproperty QName(PackageNamespace(""),"scaleY")
+jump ofs0097
+ofspk1:
+getlocal0
+pushbyte 1
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal0
+pushbyte 1
+setproperty QName(PackageNamespace(""),"scaleY")
+ofs0097:
+returnvoid
+end ; code
+end ; body
+end ; method

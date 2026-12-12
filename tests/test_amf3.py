@@ -104,3 +104,12 @@ def test_php_array() -> None:
     mixed = amf3.decode(amf3.encode(PhpArray({3: True, 5: True})))
     assert mixed == {"3": True, "5": True}
     assert amf3.encode(PhpArray({3: True}))[0] == 0x09
+
+
+def test_php_empty_dict_is_an_empty_array() -> None:
+    """For the client an empty ``dict`` goes out as PHP's empty ``array()``: ``var grid:Array = data.grid`` threw on
+    an empty object (the job change did nothing). Stored values keep the object."""
+    assert amf3.encode({}, php=True) == bytes((0x09, 0x01, 0x01))
+    assert amf3.decode(amf3.encode({"ret": "ok", "grid": {}}, php=True)) == {"ret": "ok", "grid": []}
+    assert amf3.decode(amf3.encode({})) == {}
+    assert amf3.decode(amf3.encode({"a": {}}, php=True))["a"] == []

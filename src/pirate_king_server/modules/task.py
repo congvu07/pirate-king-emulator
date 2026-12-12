@@ -293,7 +293,9 @@ class QuestBook:
                 if not int(cond[0]) <= self.prestige <= int(cond[1]):
                     return False
             elif kind == AcceptType.SUCCESS:
-                if not int(cond[0]) <= 0 <= int(cond[1]):  # achievement points: achievements not ported
+                from . import achievements
+
+                if not int(cond[0]) <= achievements.points_of(self.world, self.uid) <= int(cond[1]):
                     return False
             elif kind == AcceptType.PERIOD:
                 if not int(cond[0]) <= time.time() <= int(cond[1]):
@@ -579,14 +581,19 @@ class QuestBook:
         kinds = {int(k): v for k, v in reward["type"].items()}
         per_level = int(reward["count"]) == REWARD_LEVEL
         result: dict[str, Any] = {"title": [int(t) for t in _items(kinds.get(RewardType.TITLE))]}
-        # Titles need the achievement module (not ported): they are reported but not stored.
+        from . import achievements, chat_template
+
+        for title_id in result["title"]:
+            achievements.add_title(self.world, self.uid, title_id)  # EnAchievements::addNewTitle
         exp = int(kinds.get(RewardType.EXP, 0))
         old_level = self.level
         result["heroes"] = self._hero_exp(exp, per_level) if exp else []
         result["taskId"] = [int(t) for t in _items(kinds.get(RewardType.TASK_ID))]
         drop_id = int(kinds.get(RewardType.DROPTABLE_ID, 0))
         if drop_id:
-            the_bag.add_items(bag.drop_items(self.world, drop_id, self.uid), True)
+            dropped = bag.drop_items(self.world, drop_id, self.uid)
+            the_bag.add_items(dropped, True)
+            chat_template.items_gained(self.world, self.uid, dropped)  # sendCommonItem
         rate = old_level if per_level else 1
         new_heroes = [int(h) for h in _items(kinds.get(RewardType.HERO))
                       if hero.add_new_hero_to_pub(self.world, self.uid, int(h))]
@@ -746,7 +753,7 @@ def _quest(book: QuestBook, task_id: Any) -> int:
     tid = int(task_id)
     if tid not in book.tasks:
         raise RpcError("fake", f"unknown quest {tid}")
-    # Task::assertSameTown (the NPC must be in the player's town) needs towns, which are not ported.
+    # Task::assertSameTown (the NPC must be in the player's town) is not ported: waiting on a decision.
     return tid
 
 
@@ -790,6 +797,10 @@ def complete(session: Session, task_id: Any) -> dict[str, Any]:
         for task in result["res"]["task"]["accept"]:
             _after_accept(world, uid, int(task["taskId"]), task["status"])
         task_status_switches(world, uid, task_id, Status.COMPLETE)
+        if int(world.table("TASKS")[task_id].get("comBroadcastContent") or 0) == 101:  # ChatTemplate::sendTaskEnd
+            from . import chat_template
+
+            chat_template.tagged(world, uid, chat_template.MSG_TASK_END_101, "task_id", task_id)
     _remember(session, book)
     return result
 

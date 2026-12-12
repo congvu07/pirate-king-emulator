@@ -1,0 +1,74 @@
+; Pirate King emulator client patch: the team fight viewer (TeamWarModule) wants each model's half-size animations
+; (<model>_<action>_small, from assets/battle/<model>_small.swf). Most of those files are missing from this server's
+; client; the web server then sends the normal model (net/http.py), and here its <model>_<action> is used at half
+; size instead. The original's error stays for a model that has neither.
+method
+name null
+param QName(PackageNamespace(""),"String")
+param QName(PackageNamespace(""),"String")
+returns QName(PackageNamespace("flash.display"),"MovieClip")
+
+body
+maxstack 3
+localcount 6
+initscopedepth 5
+maxscopedepth 6
+
+code
+getlocal0
+pushscope
+getlocal1
+pushstring "_"
+add
+getlocal2
+add
+pushstring "_small"
+add
+setlocal3
+getlocal0
+getlocal3
+callproperty QName(PackageNamespace(""),"hasDefine"), 1
+iffalse pkNoSmall
+getlocal0
+getlocal3
+callproperty QName(PackageNamespace(""),"getAnimationByName"), 1
+returnvalue
+pkNoSmall:
+getlocal1
+pushstring "_"
+add
+getlocal2
+add
+setlocal 4
+getlocal0
+getlocal 4
+callproperty QName(PackageNamespace(""),"hasDefine"), 1
+iffalse pkMissing
+getlocal0
+getlocal 4
+callproperty QName(PackageNamespace(""),"getAnimationByName"), 1
+coerce QName(PackageNamespace("flash.display"),"MovieClip")
+setlocal 5
+getlocal 5
+iffalse pkReturn
+getlocal 5
+pushdouble 0.5
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal 5
+pushdouble 0.5
+setproperty QName(PackageNamespace(""),"scaleY")
+pkReturn:
+getlocal 5
+returnvalue
+pkMissing:
+findpropstrict QName(PackageNamespace(""),"Error")
+pushstring "未找到素材:"
+getlocal3
+add
+pushstring " ::bug id : 2011-12-31 11:14:28"
+add
+constructprop QName(PackageNamespace(""),"Error"), 1
+throw
+end ; code
+end ; body
+end ; method

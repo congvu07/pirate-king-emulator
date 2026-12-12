@@ -22,7 +22,7 @@ from typing import Any
 from ..rpc import RpcError, Session, registry, rpc
 from ..util import is_same_day
 from ..world import World
-from . import daytask, hero, sailboat, switch, task, user
+from . import active, daytask, hero, sailboat, switch, task, user
 
 TABLE = "t_train"
 FIELDS = ["uid", "cd_time", "cd_status", "train_slots", "rapid_times", "rapid_date", "va_train_info"]
@@ -39,6 +39,10 @@ OPERATE_HERO_TRAIN, OPERATE_HERO_RAPID = 8, 40
 #: How often the experience of training is counted for a connected character (rpcfw: every request).
 ADJUST_INTERVAL = 60
 LAST_ADJUST = "train.last_adjust"
+#: The server's experience rate of each mode (``TRAIN_ROOM.train_lv_ratio``), served to the client as
+#: ``roomconfig.xml``'s ``expRate_pergrade`` (``net/xml_package.py``) so both count training alike. The client had
+#: 50000 for mode 7 ("Kuja"); the server's data 2099999999. The client finds a training's mode from its rate.
+EXP_RATES = (10000, 12000, 15000, 20000, 25000, 30000, 40000, 2099999999)
 
 
 def _uid(session: Session) -> int:
@@ -220,10 +224,33 @@ def stop_train(session: Session, hero_id: Any) -> str:
     return "ok"
 
 
+class AtCap(Exception):
+    """The crewmate already has the main character's level: nothing to train."""
+
+    def __init__(self, target: dict[str, Any]) -> None:
+        super().__init__("the crewmate has reached the main character's level")
+        self.target = target
+
+
+def _at_cap(session: Session, target: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    """🧪 The reply to a rapid training of a crewmate already at the cap: its real level, nothing spent. rpcfw
+    refused it (``fake``), which the client ignores: the button seemed dead whenever the client's count of a
+    training's experience was behind the server's. The client checks the cap itself before asking, so with the level
+    in the reply it shows its own "reached the captain's level" tip from then on. It takes the reply as a success and
+    lowers its shown gold / experience points by one rapid training's price, so the real amounts follow
+    (``re.user.updateUser``)."""
+    from . import city
+
+    fields = user.get_fields(session.world, _uid(session), ["gold_num", "experience_num"])
+    city._send(session, session, "re.user.updateUser",
+               {"gold_num": int(fields["gold_num"]), "experience_num": int(fields["experience_num"])})
+    return {**extra, "lv": int(target["level"]), "exp": int(target["exp"])}
+
+
 def _rapid_check(world: World, uid: int, hid: int) -> tuple[dict[str, Any], dict[str, Any], int]:
     target = _check_crewmate(world, uid, hid)
     if int(target["level"]) >= user.master_level(world, uid):
-        raise RpcError("fake", "the crewmate has reached the main character's level")
+        raise AtCap(target)
     row = load(world, uid)
     if hid not in row["va_train_info"]:
         raise RpcError("fake", f"hero {hid} is not training")
@@ -245,7 +272,10 @@ def rapid_by_times(session: Session, hero_id: Any, times: Any) -> dict[str, Any]
     world, uid, hid, times = session.world, _uid(session), int(hero_id), int(times)
     if times <= 0:
         raise RpcError("fake", "no times")
-    target, row, level = _rapid_check(world, uid, hid)
+    try:
+        target, row, level = _rapid_check(world, uid, hid)
+    except AtCap as cap:
+        return _at_cap(session, cap.target, times=0)
     room = world.table("TRAIN_ROOM")
     costs = {"belly_num": 0, "experience_num": 1, "gold_num": 2}
     done = 0
@@ -268,6 +298,10 @@ def rapid_by_times(session: Session, hero_id: Any, times: Any) -> dict[str, Any]
         done += 1
         daytask.notify(world, uid, daytask.RAPID_HERO)
         task.notify_operate(world, uid, OPERATE_HERO_RAPID)
+        active.add_times(world, uid, active.RAPID)
+        from . import festival
+
+        festival.add_ex_point(world, uid, festival.EX_RAPID)
     if done:
         save(world, row)
     adjust(world, uid, load(world, uid))
@@ -279,7 +313,10 @@ def rapid_by_times(session: Session, hero_id: Any, times: Any) -> dict[str, Any]
 def rapid_by_gold(session: Session, hero_id: Any) -> str | dict[str, Any]:
     """Rapid training for gold: ten times the experience, no cooldown; the price rises with the day's count."""
     world, uid, hid = session.world, _uid(session), int(hero_id)
-    target, row, level = _rapid_check(world, uid, hid)
+    try:
+        target, row, level = _rapid_check(world, uid, hid)
+    except AtCap as cap:
+        return _at_cap(session, cap.target)
     room = world.table("TRAIN_ROOM")
     gold = (int(row["rapid_times"]) * int(room["rapid_gold_up"]) + int(room["rapid_gold_base"])) * RAPID_GOLD_RATIO
     vip = int(user.get_fields(world, uid, ["vip"])["vip"])
@@ -293,6 +330,10 @@ def rapid_by_gold(session: Session, hero_id: Any) -> str | dict[str, Any]:
     save(world, row)
     daytask.notify(world, uid, daytask.RAPID_HERO)
     task.notify_operate(world, uid, OPERATE_HERO_RAPID)
+    active.add_times(world, uid, active.RAPID)
+    from . import festival
+
+    festival.add_ex_point(world, uid, festival.EX_RAPID)
     adjust(world, uid, load(world, uid))
     target = hero.get_row(world, hid) or target
     return {"lv": int(target["level"]), "exp": int(target["exp"])}

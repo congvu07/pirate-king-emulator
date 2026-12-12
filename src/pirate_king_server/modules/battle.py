@@ -134,7 +134,7 @@ def prepare_client_formation(formation: Mapping[str, Any], server_heroes: list[M
 
 def encode_record(client: Mapping[str, Any]) -> bytes:
     """``Util::amfEncode($arrClient, true, 0, AMF_BIG_ENDIAN | AMF_AMF3)``: AMF3, then ``gzcompress``."""
-    return zlib.compress(amf3.encode(client))
+    return zlib.compress(amf3.encode(client, php=True))
 
 
 def decode_record(data: bytes) -> Any:
@@ -418,3 +418,16 @@ def do_multi_hero(world: World, arena_count: int, max_win: int, team1: Mapping[s
     _store(world, brid, data)
     return {"client": base64.b64encode(data).decode("ascii"),
             "server": {"result": won, "brid": brid, "record": index, "battleInfo": after}}
+
+
+#: ``BattleConf::URL_PREFIX``: rpcfw's web replay page (long gone)
+RECORD_URL_PREFIX = "http://www.zuiyouxi.com/game/replay?"
+
+
+@rpc("battle.getRecordUrl")
+def get_record_url(session: Session, brid: Any) -> str:
+    """``Battle::getRecordUrl``: the link shared for a replay. rpcfw encrypted the id (``BabelCrypt``) for its web
+    page, which no longer exists; the plain id is given here."""
+    from urllib.parse import urlencode
+
+    return RECORD_URL_PREFIX + urlencode({"serverid": "game", "bid": int(brid)})

@@ -19,7 +19,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import bag, switch, task, user
+from . import active, bag, switch, task, user
 
 TABLE = "t_soul"
 FIELDS = ["uid", "blue", "purple", "green", "level", "belly_time", "belly_num", "belly_accum", "gold_time",
@@ -115,6 +115,7 @@ def _create(world: World, uid: int, row: dict[str, Any], kind: int) -> None:
         else:
             row["belly_num"] += 1
         row["belly_time"] = int(time.time())
+        active.add_times(world, uid, active.SOUL_GOLD)
     elif kind == CREATE_GOLD:
         vip = int(user.get_fields(world, uid, ["vip"])["vip"])
         if int(world.table("VIP")[vip].get("free_create_soul") or 0) > row["vip_gold_num"]:

@@ -1,0 +1,320 @@
+; Pirate King emulator client patch: the team fight viewer's fighter (RoleUI constructor). The original takes the
+; standing animation from <model>_stand_small, else A001_stand_small; this server has the small models of only a
+; few characters (assets/teamWar), the web server hands out the full-size model instead, and getDefinition threw, so
+; the fight never left the black loading screen. Now: <model>_stand_small, else <model>_stand at half size, else
+; A001 the same way. Everything else is the original.
+method
+name null
+param QName(PackageNamespace(""),"uint")
+param QName(PackageNamespace(""),"Object")
+returns null
+body
+maxstack 6
+localcount 13
+initscopedepth 10
+maxscopedepth 11
+code
+getlocal0
+pushscope
+pushnull
+coerce QName(PackageNamespace(""),"Class")
+setlocal 5
+pushnull
+coerce QName(PackageNamespace(""),"Object")
+setlocal 8
+pushundefined
+coerce_a
+setlocal 9
+pushnull
+coerce_s
+setlocal 10
+getlocal0
+constructsuper 0
+findpropstrict QName(PrivateNamespace(null,"49"),"_count")
+dup
+setlocal 11
+getproperty QName(PrivateNamespace(null,"49"),"_count")
+increment
+setlocal 12
+getlocal 11
+getlocal 12
+setproperty QName(PrivateNamespace(null,"49"),"_count")
+kill 12
+kill 11
+getlocal0
+getlex Multiname("Vector",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher"),PackageNamespace("__AS3__.vec")])
+getlex QName(PackageNamespace("display"),"BuffIconOfTW")
+applytype 1
+construct 0
+initproperty QName(PrivateNamespace(null,"49"),"_buff")
+getlocal0
+findpropstrict QName(PackageNamespace(""),"uint")
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+findpropstrict QName(PackageNamespace(""),"uint")
+getlocal2
+getproperty Multiname("htid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"uint"), 1
+findpropstrict QName(PackageNamespace(""),"uint")
+getlocal2
+getproperty Multiname("hid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"uint"), 1
+callproperty QName(PackageNamespace(""),"getModelStringID"), 2
+callproperty QName(PackageNamespace(""),"uint"), 1
+initproperty QName(PrivateNamespace(null,"49"),"_htid")
+getlocal0
+getlocal2
+getproperty Multiname("hid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+initproperty QName(PrivateNamespace(null,"49"),"_id")
+getlocal0
+getlocal1
+initproperty QName(PrivateNamespace(null,"49"),"_teamId")
+getlocal0
+findpropstrict QName(PackageNamespace("game.data.battle"),"PlayerDressListForBattle")
+constructprop QName(PackageNamespace("game.data.battle"),"PlayerDressListForBattle"), 0
+initproperty QName(ProtectedNamespace("display:RoleUI"),"_dressList")
+getlocal0
+getproperty QName(ProtectedNamespace("display:RoleUI"),"_dressList")
+getlocal2
+getproperty Multiname("dress",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callpropvoid QName(PackageNamespace(""),"ini"), 1
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+getlocal2
+getproperty Multiname("htid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlocal2
+getproperty Multiname("hid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"getModelStringID"), 2
+coerce_s
+setlocal3
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+findpropstrict QName(PackageNamespace(""),"uint")
+getlocal3
+callproperty QName(PackageNamespace(""),"uint"), 1
+callproperty QName(PackageNamespace(""),"getHeroModelid"), 1
+coerce_s
+setlocal 4
+getlocal2
+getproperty Multiname("imageDress",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+iffalse ofs0105
+getlocal2
+getproperty Multiname("imageDress",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+coerce QName(PackageNamespace(""),"Object")
+setlocal 8
+pushbyte 0
+setlocal 11
+getlocal 8
+coerce_a
+setlocal 12
+jump ofs00fa
+ofs00c0:
+label
+getlocal 12
+getlocal 11
+nextname
+coerce_a
+setlocal 9
+getlex QName(PackageNamespace("game.data.dressRoom"),"HeroImageDressADT")
+getlocal 8
+getlocal 9
+getproperty MultinameL([PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getproperty Multiname("template_id",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlocal2
+getproperty Multiname("htid",[PrivateNamespace(null,"49"),PackageNamespace(""),PrivateNamespace(null,"93"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("display:RoleUI"),StaticProtectedNs("display:RoleUI"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"getImageDressMaterial"), 2
+coerce_s
+dup
+setlocal 10
+pushnull
+equals
+not
+dup
+iffalse ofs00f1
+pop
+getlocal 10
+pushstring ""
+equals
+not
+ofs00f1:
+iffalse ofs00fa
+getlocal 10
+coerce_s
+setlocal 4
+ofs00fa:
+hasnext2 12, 11
+iftrue ofs00c0
+kill 12
+kill 11
+ofs0105:
+getlocal 4
+pushnull
+equals
+dup
+iftrue ofs0114
+pop
+getlocal 4
+pushstring ""
+equals
+ofs0114:
+iffalse ofs011d
+pushstring "A001"
+setlocal 4
+ofs011d:
+getlocal0
+getlocal 4
+initproperty QName(PrivateNamespace(null,"49"),"_materialid")
+getlocal0
+getlex QName(PackageNamespace("manager"),"ConfigerManagerOfTW")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_materialid")
+callproperty QName(PackageNamespace(""),"indexPlayerHeartPoint"), 1
+initproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getproperty QName(PackageNamespace(""),"x")
+pushbyte 2
+divide
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getproperty QName(PackageNamespace(""),"y")
+pushbyte 2
+divide
+setproperty QName(PackageNamespace(""),"y")
+getlocal 4
+pushstring "_stand_small"
+add
+setlocal 4
+getlex QName(PackageNamespace("manager"),"SourceManagerOfTW")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal 4
+callproperty QName(PackageNamespace(""),"hasDefine"), 1
+iftrue pk_whole
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_materialid")
+pushstring "_stand"
+add
+setlocal 4
+getlex QName(PackageNamespace("manager"),"SourceManagerOfTW")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal 4
+callproperty QName(PackageNamespace(""),"hasDefine"), 1
+iftrue pk_half
+getlocal0
+pushshort 10007
+initproperty QName(PrivateNamespace(null,"49"),"_htid")
+getlocal0
+pushstring "A001"
+initproperty QName(PrivateNamespace(null,"49"),"_materialid")
+pushstring "A001_stand_small"
+setlocal 4
+getlex QName(PackageNamespace("manager"),"SourceManagerOfTW")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal 4
+callproperty QName(PackageNamespace(""),"hasDefine"), 1
+iftrue pk_whole
+pushstring "A001_stand"
+setlocal 4
+pk_half:
+pushdouble 0.5
+setlocal 11
+jump pk_make
+pk_whole:
+pushbyte 1
+convert_d
+setlocal 11
+pk_make:
+getlex QName(PackageNamespace("manager"),"SourceManagerOfTW")
+getproperty QName(PackageNamespace(""),"instance")
+getproperty QName(PackageNamespace(""),"warlayer")
+getproperty QName(PackageNamespace(""),"loaderInfo")
+getproperty QName(PackageNamespace(""),"applicationDomain")
+getlocal 4
+callproperty QName(PackageNamespace(""),"getDefinition"), 1
+getlex QName(PackageNamespace(""),"Class")
+astypelate
+coerce QName(PackageNamespace(""),"Class")
+setlocal 5
+getlocal0
+getlocal 5
+construct 0
+initproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+getlocal 11
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+getlocal 11
+setproperty QName(PackageNamespace(""),"scaleY")
+ofs01e5:
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_teamId")
+pushbyte 2
+ifne ofs01fa
+getlex QName(PackageNamespace("util"),"TransFormTool")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+callpropvoid QName(PackageNamespace(""),"flop"), 1
+ofs01fa:
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "pro_red_tiny"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setlocal 6
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "pro_bg_small"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setlocal 7
+getlocal0
+findpropstrict QName(PackageNamespace("MVC.view"),"TeamWarHpBar")
+getlocal 6
+getlocal 7
+pushbyte 35
+constructprop QName(PackageNamespace("MVC.view"),"TeamWarHpBar"), 3
+initproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_heartPoint")
+getproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"width")
+pushbyte 2
+divide
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+getproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_standAnimation")
+getproperty QName(PackageNamespace(""),"height")
+subtract
+pushbyte 5
+subtract
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"49"),"_bloodBar")
+pushbyte 100
+dup
+callpropvoid QName(PackageNamespace(""),"updateProgressByVal"), 2
+returnvoid
+end ; code
+end ; body
+end ; method

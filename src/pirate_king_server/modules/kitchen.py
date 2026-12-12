@@ -9,7 +9,7 @@
 * Orders: a player of the same camp orders a dish at another's kitchen (10 a day each way, reset at 12:30 and 20:00);
   the owner gets 20 % and the orderer 40 % of the dish's price.
 
-Not ported: activity and festival points, achievements.
+Cooking and orders count for activity and festival points.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import days_between, is_same_day
 from ..world import World
-from . import daytask, port, sailboat, switch, task, user
+from . import active, daytask, port, sailboat, switch, task, user
 
 TABLE = "t_kitchen"
 FIELDS = ["uid", "cook_cd_time", "order_cd_time", "lv", "exp", "gold_cook_times", "gold_cook_date", "cook_times",
@@ -112,6 +112,9 @@ def _new_day(world: World, uid: int, row: dict[str, Any], now: int) -> None:
             dish["num"] = 0
         if belly:
             user.add_resource(world, uid, "belly_num", belly)
+        from . import achievements
+
+        achievements.notify(world, uid, achievements.SELL_DISH, belly)
         _carry_cooks(world, row, now)
         row.update(gold_cook_date=now, gold_cook_times=0)
         row["belly"] = belly
@@ -144,6 +147,13 @@ def load(world: World, uid: int, own: bool = True) -> dict[str, Any] | None:
         _new_day(world, uid, row, now)
     save(world, row)
     return row
+
+
+def add_cook_times(world: World, uid: int, value: int) -> None:
+    """``EnKitchen::subCookTimes``: cooks added to the saved-up ones (a character without a kitchen gets none)."""
+    row = world.database.select_one(TABLE, ["cook_accumulate"], [("uid", "=", uid)])
+    if row is not None:
+        world.database.update(TABLE, {"cook_accumulate": int(row["cook_accumulate"]) + value}, [("uid", "=", uid)])
 
 
 def save(world: World, row: dict[str, Any]) -> None:
@@ -199,6 +209,9 @@ def _cook(world: World, uid: int, row: dict[str, Any], dish_id: int, critical: b
         if need is not None and row["exp"] >= int(need):
             row["exp"] -= int(need)
             row["lv"] += 1
+            from . import achievements
+
+            achievements.notify(world, uid, achievements.COOK_LEVEL, row["lv"])
     now = int(time.time())
     _new_day(world, uid, row, now)
     if gold:
@@ -210,6 +223,10 @@ def _cook(world: World, uid: int, row: dict[str, Any], dish_id: int, critical: b
         else:
             row["cook_accumulate"] -= 1
     daytask.notify(world, uid, daytask.KITCHEN_PRODUCE)
+    active.add_times(world, uid, active.COOK)
+    from . import festival
+
+    festival.add_point(world, uid, festival.COOK)
     task.notify_operate(world, uid, OPERATE_KITCHEN_PRODUCE)
     stock = row["va_kitchen_info"]["stock"]
     stock.setdefault(dish_id, {"num": 0, "id": dish_id})["num"] += num
@@ -373,6 +390,10 @@ def place_order(session: Session, target_uid: Any, dish_id: Any) -> Any:
     user.add_resource(world, target, "belly_num", their_belly)
     user.add_resource(world, uid, "belly_num", my_belly)
     task.notify_operate(world, uid, OPERATE_ORDER)
+    active.add_times(world, uid, active.ORDER)
+    from . import festival
+
+    festival.add_ex_point(world, uid, festival.EX_ORDER)
     from . import mail
 
     mail.send_system(world, target, mail.BOAT_BEING_ORDER_SUCCESS, [mail.template_user(world, uid), their_belly])

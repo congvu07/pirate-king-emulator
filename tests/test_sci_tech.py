@@ -45,10 +45,15 @@ async def test_research(world: World) -> None:
     with pytest.raises(RpcError):
         await call(s, "sciTech.plusSciTechLv", 10001)
 
-    # Credit mode: research goes on until the cooldown reaches 4 hours.
+    # Credit mode: research goes on until the cooldown reaches 24 hours (🧪 rpcfw: 4), never past 24 hours.
     world.database.update("t_user", {"vip": 2}, [("uid", "=", uid)])
     assert await call(s, "sciTech.openCreditMode") == "ok"
-    assert (await call(s, "sciTech.plusSciTechLv", 10002))["cd_status"] == "F"
+    now = int(time.time())
+    world.database.update("t_sci_tech", {"cd_time": now + 5 * 3600}, [("uid", "=", uid)])
+    assert (await call(s, "sciTech.plusSciTechLv", 10002))["cd_status"] == "F"  # 5 hours ahead: still open
+    world.database.update("t_sci_tech", {"cd_time": now + 30 * 3600}, [("uid", "=", uid)])
+    capped = await call(s, "sciTech.getCdEndTime")
+    assert capped["cd_time"] <= int(time.time()) + 86400
 
     # Levelling up the main character opens more technologies.
     master = hero.master_row(world, uid)

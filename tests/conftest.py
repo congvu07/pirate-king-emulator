@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from pirate_king_server.battle import rebuilt
 from pirate_king_server.battle.data import BattleData
+from pirate_king_server.content import army_names, legacy_stats, starter_heroes
 from pirate_king_server.content.btstore import Btstore
 from pirate_king_server.content.wordfilter import WordFilter
 from pirate_king_server.modules import switch, task
@@ -43,11 +45,22 @@ def world(template_db: Path, tmp_path: Path) -> Iterator[World]:
     shutil.copy(template_db, path)
     cache = Path(__file__).resolve().parents[1] / "data" / "btstore-cache"
     data = GAME_ROOT / "rpcfw" / "data"
-    patches = {"SWITCH": switch.patch_table, "TASKS": task.patch_table}  # no legacy_stats: the 2022 creature stats
+    # no legacy_stats: the 2022 creature stats
+    monster_hp = legacy_stats.monster_hp_patch(data, cache)
+
+    def creatures(table: object) -> None:
+        if monster_hp is not None:  # the 2013 monster hp, as the server runs (config.legacy_monster_hp)
+            monster_hp(table)
+        starter_heroes.patch_creatures(table)
+
+    client = Path(__file__).resolve().parents[1] / "client"
+    patches = {"SWITCH": switch.patch_table, "TASKS": task.patch_table, "CREATURES": creatures,
+               **army_names.patcher(client)}
     _btstore = _btstore or Btstore(data / "btstore", cache_dir=cache, patches=patches)
     words = WordFilter.load(GAME_ROOT / "rpcfw" / "data" / "trie_filter" / "dict_file")
-    _battle_data = _battle_data or BattleData.load(GAME_ROOT / "battle" / "data")
-    w = World(db=Database(path), btstore=_btstore, word_filter=words, battle_data=_battle_data)
+    _battle_data = _battle_data or rebuilt.load_with_fruits(GAME_ROOT, _btstore["ITEMS"])
+    w = World(db=Database(path), btstore=_btstore, word_filter=words, battle_data=_battle_data,
+              client_root=Path(__file__).resolve().parents[1] / "client")
     yield w
     w.database.close()
 

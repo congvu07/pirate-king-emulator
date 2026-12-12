@@ -165,11 +165,10 @@ async def test_element_exchange(world: World) -> None:
     s = await _character(world, 8015, name="Chaka")
     uid = s.uid or 0
     info = await call(s, "exchangeshop.exchangShopInfo")
-    assert info["exiteminfo"] == [] and info["resource"] == 0
+    assert info["exiteminfo"] == {} and info["resource"] == 0
     with pytest.raises(RpcError):
         await call(s, "exchangeshop.exItem", "elementshop", 1, 1)  # 2250 score needed
-    with pytest.raises(RpcError):
-        await call(s, "exchangeshop.exItem", "starshop", 1, 1)
+    assert await call(s, "exchangeshop.exItem", "starshop", 1, 1) == "point"
     row = elementsys.game_info(world, uid)
     row["element_score"] = 5000
     elementsys._save_game(world, row)

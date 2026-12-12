@@ -70,8 +70,14 @@ class _Reader:
         self.p += n
 
 
+#: the method name that stands for a class's constructor (``<Class>.constructor.pcode``)
+CONSTRUCTOR = "constructor"
+
+
 def method_body_index(swf: Path, class_name: str, method: str) -> int:
-    """The index of the body of instance method ``method`` of class ``class_name`` (short name)."""
+    """The index of the body of method ``method`` (instance or static) of class ``class_name`` (short name).
+
+    ``constructor`` names the class's constructor."""
     for abc in _abc_blocks(_swf_body(swf.read_bytes())):
         found = _find(abc, class_name, method)
         if found is not None:
@@ -169,20 +175,26 @@ def _find(abc: bytes, class_name: str, method: str) -> int | None:  # noqa: C901
 
     count = r.u30()
     wanted: set[int] = set()
+    class_names: list[str | None] = []
     for _ in range(count):
         name = names[r.u30()]
+        class_names.append(name)
         r.u30()
         if r.u8() & 8:
             r.u30()
         for _ in range(r.u30()):
             r.u30()
+        iinit = r.u30()
+        if name == class_name and method == CONSTRUCTOR:
+            wanted.add(iinit)
+        for trait, kind, target in traits():
+            if name == class_name and trait == method and kind in (1, 2, 3) and target is not None:
+                wanted.add(target)
+    for name in class_names:  # static methods
         r.u30()
         for trait, kind, target in traits():
             if name == class_name and trait == method and kind in (1, 2, 3) and target is not None:
                 wanted.add(target)
-    for _ in range(count):
-        r.u30()
-        traits()
     for _ in range(r.u30()):
         r.u30()
         traits()

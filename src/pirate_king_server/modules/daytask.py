@@ -23,7 +23,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import bag, item, task, user
+from . import active, bag, item, task, user
 
 INFO_TABLE, TASK_TABLE = "t_daytask_info", "t_daytask_task"
 TASK_FIELDS = ["id", "taskId", "refresh_time", "pos", "status", "count"]
@@ -215,6 +215,7 @@ def _complete(session: Session, task_id: Any, by_gold: bool) -> dict[str, Any]:
     config = world.table("DAYTASK")[task_id]
     va = info["va_daytask"]
     info["complete_num"] += 1
+    old_integral = info["integral"]
     user.add_resource(world, uid, "experience_num", int(config["experience"]))
     info["integral"] += int(config["integral"])
     info["refresh_time"] = int(time.time())
@@ -232,6 +233,17 @@ def _complete(session: Session, task_id: Any, by_gold: bool) -> dict[str, Any]:
     world.database.update(TASK_TABLE, {"status": COMPLETE}, [("id", "=", taken[task_id]["id"])])
     _save(world, info)
     task.notify_operate(world, uid, OPERATE_DAYTASK_COMPLETE)
+    active.add_times(world, uid, active.DAY_TASK)
+    from . import festival
+
+    festival.add_ex_point(world, uid, festival.EX_DAY_TASK)
+    from . import achievements
+
+    if int(config.get("quality") or 0) > 1:
+        achievements.notify(world, uid, achievements.DAY_TASK_COUNT_HIGH, 1)
+    achievements.notify(world, uid, achievements.DAY_TASK_COUNT_ALL, 1)
+    if info["integral"] != old_integral:
+        achievements.notify(world, uid, achievements.DAY_TASK_POINTS, info["integral"])
     return {"ret": "ok", "res": result}
 
 
@@ -329,6 +341,9 @@ def get_integral_reward(session: Session) -> dict[str, Any]:
         if not the_bag.add_items(items, True):
             raise RpcError("fake", "bag full")
         reward["grid"] = the_bag.update()
+        from . import chat_template
+
+        chat_template.items_gained(world, uid, items, chat_template.MSG_DAYTASK_ITEM)
     _save(world, info)
     return {"ret": "ok", "reward": reward, "integral_reward": va["integral_reward"]}
 

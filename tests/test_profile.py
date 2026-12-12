@@ -61,3 +61,24 @@ async def test_rankings_and_profiles(world: World) -> None:
     other = await call(a, "user.getOtherUserRctHeroes", b.uid)
     assert other["uname"] == "Nami" and len(other["recruit_heroes"]) >= 1
     assert "armingInfo" in await call(a, "user.getTopUserInfo", b.uid)
+    world.database.update("t_user", {"achieve_point": 0, "copy_id": 0}, [])
+    assert await call(a, "user.getTop", "achieve", 0, 10) == [] and await call(a, "user.getSelfOrder", "copy") == 0
+    world.database.update("t_user", {"achieve_point": 30, "last_achieve_time": 5}, [("uid", "=", a.uid)])
+    world.database.update("t_user", {"achieve_point": 30, "last_achieve_time": 9}, [("uid", "=", b.uid)])
+    ranked = await call(a, "user.getTop", "achieve", 0, 10)
+    assert [e["uid"] for e in ranked] == [a.uid, b.uid] and ranked[0]["achieve_point"] == 30
+    assert await call(b, "user.getSelfOrder", "achieve") == 2
+    world.database.update("t_user", {"copy_id": 3, "last_copy_time": 1}, [("uid", "=", b.uid)])
+    assert (await call(a, "user.getTop", "copy", 0, 10))[0]["uid"] == b.uid
+    assert await call(b, "user.getSelfOrder", "copy") == 1
+
+
+async def test_fight_force(world: World) -> None:
+    from pirate_king_server.battle.hero import fight_force, user_formation
+
+    s = await _character(world, 7984, name="Usopp")
+    uid = s.uid or 0
+    heroes = [f for f in user_formation(world, uid) if f is not None]
+    force = fight_force(world, uid)
+    assert force == sum(h.fight_force() for h in heroes) and force > int(sum(h.max_hp() for h in heroes) / 10)
+    assert (await call(s, "user.getTopUserInfo", uid))["fight_force"] == force

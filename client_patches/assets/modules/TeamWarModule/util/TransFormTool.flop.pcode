@@ -1,0 +1,52 @@
+; Pirate King emulator client patch: mirror a clip by negating its matrix's a, so a half-size fighter (see
+; RoleUI.constructor.pcode) stays half size; the original set a to -1 or 1. The same for clips at full size.
+method
+name null
+param QName(PackageNamespace("flash.display"),"DisplayObjectContainer")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 2
+localcount 5
+initscopedepth 3
+maxscopedepth 4
+code
+getlocal0
+pushscope
+pushnull
+coerce QName(PackageNamespace("flash.geom"),"Rectangle")
+setlocal2
+pushnull
+coerce QName(PackageNamespace("flash.geom"),"Matrix")
+setlocal3
+pushbyte 0
+setlocal 4
+getlocal1
+iffalse ofs0054
+getlocal1
+getproperty QName(PackageNamespace(""),"transform")
+getproperty QName(PackageNamespace(""),"pixelBounds")
+coerce QName(PackageNamespace("flash.geom"),"Rectangle")
+setlocal2
+getlocal1
+getproperty QName(PackageNamespace(""),"transform")
+getproperty QName(PackageNamespace(""),"matrix")
+coerce QName(PackageNamespace("flash.geom"),"Matrix")
+setlocal3
+getlocal2
+getproperty QName(PackageNamespace(""),"width")
+convert_i
+setlocal 4
+getlocal3
+getlocal3
+getproperty QName(PackageNamespace(""),"a")
+negate
+setproperty QName(PackageNamespace(""),"a")
+getlocal1
+getproperty QName(PackageNamespace(""),"transform")
+getlocal3
+setproperty QName(PackageNamespace(""),"matrix")
+ofs0054:
+returnvoid
+end ; code
+end ; body
+end ; method

@@ -1,0 +1,205 @@
+; Pirate King emulator client patch: the upgrade answer (StrengthenProxy.onGetData). An upgrade-to-max answer
+; (the "Max" button, forge.reinforce_to_max) carries pk_level: the equipment's level is set to it before the usual
+; "+1 on success", so the window shows the level reached. Every other answer is handled as in the original.
+method
+name null
+param QName(PackageNamespace("game.net"),"SocketDataEvent")
+returns QName(PackageNamespace(""),"void")
+
+body
+maxstack 6
+localcount 5
+initscopedepth 6
+maxscopedepth 7
+
+code
+getlocal0
+pushscope
+getlocal1
+getproperty QName(PackageNamespace(""),"callbackParames")
+pushbyte 1
+getproperty MultinameL([PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")])
+convert_i
+setlocal2
+getlocal1
+getproperty QName(PackageNamespace(""),"callbackParames")
+pushbyte 0
+getproperty MultinameL([PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")])
+convert_i
+setlocal3
+findpropstrict QName(PackageNamespace("game.items.framework.items"),"Equipment")
+getlex QName(PackageNamespace("game.items"),"ItemManager")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getlocal3
+callproperty QName(PackageNamespace(""),"getItemInstanceByID"), 1
+callproperty QName(PackageNamespace("game.items.framework.items"),"Equipment"), 1
+coerce QName(PackageNamespace("game.items.framework.items"),"Equipment")
+setlocal 4
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+iffalse ofs01e0
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+pushstring "reinforce_success"
+callproperty Multiname("hasOwnProperty",[PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")]), 1
+iftrue ofs0079
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"SC_STRENGTHEN")
+getlocal 4
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"POP_TEXT_TIPS")
+pushstring "text"
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "Strengthen.68"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring "textFormat"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0x00FF00_12px")
+newobject 2
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+returnvoid
+ofs0079:
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+pushstring "pk_level"
+callproperty Multiname("hasOwnProperty",[PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")]), 1
+iffalse ofs9101
+getlocal 4
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+getproperty QName(PackageNamespace(""),"pk_level")
+convert_i
+setproperty QName(PackageNamespace(""),"reinforce_level")
+ofs9101:
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+getproperty Multiname("reinforce_success",[PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")])
+iffalse ofs0158
+findpropstrict QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy")
+getlex QName(ProtectedNamespace("org.puremvc.as3.patterns.observer:Notifier"),"facade")
+getlex QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy")
+getproperty QName(PackageNamespace(""),"NAME")
+callproperty QName(Namespace("org.puremvc.as3.interfaces:IFacade"),"retrieveProxy"), 1
+callproperty QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy"), 1
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+callpropvoid QName(PackageNamespace(""),"setReinforceCD"), 1
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getproperty QName(PackageNamespace(""),"gold_num")
+getlocal2
+subtract
+setproperty QName(PackageNamespace(""),"gold_num")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getproperty QName(PackageNamespace(""),"belly_num")
+getlex QName(PackageNamespace("game.xmlParsers.strengthen"),"StrengthenManager")
+getlocal 4
+callproperty QName(PackageNamespace(""),"getStrengthenParams"), 1
+getproperty QName(Namespace("game.xmlParsers.strengthen:IStrengthenParams"),"needBely")
+subtract
+setproperty QName(PackageNamespace(""),"belly_num")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"groupData")
+getproperty QName(PackageNamespace(""),"roleModle")
+getproperty QName(PackageNamespace(""),"level")
+getlocal 4
+getproperty QName(PackageNamespace(""),"reinforce_level")
+ifngt ofs0109
+getlocal 4
+getlocal 4
+getproperty QName(PackageNamespace(""),"reinforce_level")
+pushbyte 1
+add
+setproperty QName(PackageNamespace(""),"reinforce_level")
+ofs0109:
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"SC_STRENGTHEN")
+getlocal 4
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"SHOW_EFFECT_MC")
+pushstring "mc"
+pushstring "reinforce_success"
+pushstring "module"
+getlex QName(PackageNamespace("game.mvc.module"),"ModuleName")
+getproperty QName(PackageNamespace(""),"module_Strengthen")
+newobject 2
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"SHOW_EFFECT_MC")
+pushstring "mc"
+pushstring "ParticleMC"
+pushstring "module"
+getlex QName(PackageNamespace("game.mvc.module"),"ModuleName")
+getproperty QName(PackageNamespace(""),"module_Strengthen")
+newobject 2
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+jump ofs01e0
+ofs0158:
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+getproperty Multiname("reinforce_success",[PrivateNamespace(null,"35"),PackageNamespace(""),Namespace("http://adobe.com/AS3/2006/builtin"),PrivateNamespace(null,"70"),PackageNamespace("strengthen.mvc.proxy"),PackageInternalNs("strengthen.mvc.proxy"),ProtectedNamespace("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("strengthen.mvc.proxy:StrengthenProxy"),StaticProtectedNs("org.puremvc.as3.patterns.proxy:Proxy"),StaticProtectedNs("org.puremvc.as3.patterns.observer:Notifier")])
+iftrue ofs01e0
+findpropstrict QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy")
+getlex QName(ProtectedNamespace("org.puremvc.as3.patterns.observer:Notifier"),"facade")
+getlex QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy")
+getproperty QName(PackageNamespace(""),"NAME")
+callproperty QName(Namespace("org.puremvc.as3.interfaces:IFacade"),"retrieveProxy"), 1
+callproperty QName(PackageNamespace("strengthen.mvc.proxy"),"StrengthenProxy"), 1
+getlocal1
+getproperty QName(PackageNamespace(""),"data")
+callpropvoid QName(PackageNamespace(""),"setReinforceCD"), 1
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getproperty QName(PackageNamespace(""),"belly_num")
+getlex QName(PackageNamespace("game.xmlParsers.strengthen"),"StrengthenManager")
+getlocal 4
+callproperty QName(PackageNamespace(""),"getStrengthenParams"), 1
+getproperty QName(Namespace("game.xmlParsers.strengthen:IStrengthenParams"),"needBely")
+subtract
+setproperty QName(PackageNamespace(""),"belly_num")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"userData")
+getproperty QName(PackageNamespace(""),"gold_num")
+getlocal2
+subtract
+setproperty QName(PackageNamespace(""),"gold_num")
+findpropstrict QName(PackageNamespace(""),"sendNotification")
+getlex QName(PackageNamespace("game.mvc"),"NoticeConst")
+getproperty QName(PackageNamespace(""),"SHOW_EFFECT_MC")
+pushstring "mc"
+pushstring "reinforce_fail"
+pushstring "module"
+getlex QName(PackageNamespace("game.mvc.module"),"ModuleName")
+getproperty QName(PackageNamespace(""),"module_Strengthen")
+newobject 2
+callpropvoid QName(PackageNamespace(""),"sendNotification"), 2
+ofs01e0:
+returnvoid
+end ; code
+end ; body
+end ; method

@@ -18,8 +18,8 @@ The ``t_pet`` row holds the slots, the rapid-training cooldown, the equipped pet
 🧪 Differences from rpcfw (bugs that gave things away or hung): ``addPetSkill`` needs the items it uses up;
 ``upTalentSkill`` needs its items (rpcfw's check ended in a stray ``;``); ``understand`` cannot hang when every skill
 is learnt; ``feedingOnce`` / ``refreshQualifications`` need a fish; warehouse moves need an existing pet; evolution
-during a transfer stops at the last form. Not ported: the pet following the character in town (``setFollow``,
-``setShowPetID``: not in rpcfw), the pet collection and its prizes (empty in rpcfw), achievements.
+during a transfer stops at the last form. The equipped pet walks in town (``city.change_pet``). Pet kinds and
+skills count for achievements. Not ported: the pet collection and its prizes (empty in rpcfw).
 """
 
 from __future__ import annotations
@@ -223,6 +223,10 @@ def hatch(world: World, uid: int, tid: int) -> dict[str, Any] | None:
     pet_id = max(row["va_pet_info"], default=0) + 1
     pet = _clear_pet(world, row, pet_id, tid)
     save(world, row)
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.OWN_PET, tid)
+    achievements.notify(world, uid, achievements.PET_TYPE_NUM, 1)
     return pet
 
 
@@ -435,6 +439,9 @@ def equip(session: Session, pet_id: Any) -> str:
     row = _session_row(session)
     row["cur_pet"] = _pet(row, pet_id)["id"]
     save(session.world, row)
+    from . import city
+
+    city.change_pet(session)  # RPCContext::addPet
     return "ok"
 
 
@@ -443,6 +450,9 @@ def unequip(session: Session) -> str:
     row = _session_row(session)
     row["cur_pet"] = 0
     save(session.world, row)
+    from . import city
+
+    city.change_pet(session)  # RPCContext::delPet
     return "ok"
 
 
@@ -502,6 +512,10 @@ def understand(session: Session, pet_id: Any) -> Any:
     if isinstance(stat, str):
         return stat
     save(world, row)
+    from . import achievements
+
+    learnt = sum(1 for skill in pet["skill_info"].values() if skill["lv"] > 0)
+    achievements.notify(world, _uid(session), achievements.PET_SKILL_TYPE_NUM, learnt)
     return {"petInfo": pet, "stat": stat}
 
 

@@ -2,7 +2,8 @@
 
 ``client_patches/<swf path without .swf>/<package>/<Class>.as`` replaces that class in ``<swf path>.swf`` (recompiled
 from source), ``<Class>.<method>.pcode`` replaces only the bytecode of that one method (AS3 P-code, everything else
-stays byte for byte; safer for big classes, see docs/client.md). The input
+stays byte for byte; safer for big classes, see docs/client.md), and ``<characterId>.png`` replaces that bitmap
+(redrawn art, e.g. by ``tools/art/``). The input
 is always the untouched original (``www/T9NuoYa`` of the extracted server, read only), the output goes to the
 project's ``client/`` folder, so running it again gives the same result. Uses the JPEXS decompiler's command line
 (``ffdec-cli``; its own ActionScript compiler), found with ``--ffdec`` or ``FFDEC``.
@@ -29,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from pcode_stack import check as stack_check  # noqa: E402
 from swf_abc import method_body_index  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,9 +41,9 @@ DEFAULT_FFDEC = Path.home() / "Old Games" / "client-mod" / "tools" / "ffdec" / "
 
 
 def patches_by_swf() -> dict[str, list[tuple[str, Path]]]:
-    """swf path (relative, with ``.swf``) -> [(class name ``pkg.Class``, source file)]."""
+    """swf path (relative, with ``.swf``) -> [(class name ``pkg.Class`` or a bitmap's character id, source file)]."""
     result: dict[str, list[tuple[str, Path]]] = {}
-    for source in sorted([*PATCHES.rglob("*.as"), *PATCHES.rglob("*.pcode")]):
+    for source in sorted([*PATCHES.rglob("*.as"), *PATCHES.rglob("*.pcode"), *PATCHES.rglob("*.png")]):
         rel = source.relative_to(PATCHES).parts
         # the swf path is the shortest prefix that names an original swf
         for i in range(1, len(rel)):
@@ -63,6 +65,9 @@ def build(ffdec: Path, swf: str, classes: list[tuple[str, Path]]) -> None:
         for class_name, file in classes:
             args += [class_name, str(file)]
             if file.suffix == ".pcode":  # Class.method.pcode: the method's body index
+                declared, deepest = stack_check(file)
+                if deepest > declared:  # Flash Player refuses it and drops the game (tools/pcode_stack.py)
+                    raise SystemExit(f"{file}: the stack reaches {deepest}, maxstack is {declared}")
                 args.append(str(method_body_index(source, class_name.rsplit(".", 1)[-1], file.name.split(".")[1])))
         run = subprocess.run(args, capture_output=True, text=True)
         if run.returncode != 0 or not out.is_file():

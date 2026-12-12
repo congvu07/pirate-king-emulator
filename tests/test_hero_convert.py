@@ -59,3 +59,20 @@ async def test_haki_convert(world: World) -> None:
     assert 38152 in user._va_user(world, uid)["heroes"]
     with pytest.raises(RpcError):
         await call(s, "haki.convert", hero.master_row(world, uid)["htid"])
+
+
+async def test_copy_needed(world: World) -> None:
+    from pirate_king_server.modules import herocopy
+
+    s = await _character(world, 8021, name="Kaku")
+    uid = s.uid or 0
+    copy_id = next(int(c["copy"]) for c in world.table("HERO_CONVERT").values() if int(c["copy"]))
+    assert not herocopy.is_copy_over(world, uid, copy_id)
+    enemy_num = int(world.table("HERO_COPY")[copy_id]["enemy_num"])
+    row = {"uid": uid, "copy_id": copy_id, "is_over": 0, "coins": 0, "buy_coin_times": 0,
+           "va_copy_info": {"progress": [], "defeat_id_times": {i: 1 for i in range(enemy_num - 1)}}}
+    herocopy.save(world, row)
+    assert not herocopy.is_copy_over(world, uid, copy_id)  # one army left
+    row["is_over"] = 1
+    herocopy.save(world, row)
+    assert herocopy.is_copy_over(world, uid, copy_id)

@@ -1,0 +1,60 @@
+; Pirate King emulator client patch: a fighter's action animations (<model>_<action>) take the scale the
+; PlayerRole patch noted for the model (attribute pk_<model> on roleModelConfig's root), so a shrunk hero does not
+; grow back while attacking, moving or being hit. Other animations (effects, bullets) are left as they were.
+method
+name null
+param QName(PackageNamespace(""),"String")
+returns QName(PackageNamespace("display"),"AbBaseRenderItem")
+
+body
+maxstack 6
+localcount 5
+initscopedepth 5
+maxscopedepth 6
+
+code
+getlocal0
+pushscope
+findpropstrict QName(PackageNamespace("display"),"BattleMovieClip")
+getlocal1
+constructprop QName(PackageNamespace("display"),"BattleMovieClip"), 1
+coerce QName(PackageNamespace("display"),"AbBaseRenderItem")
+setlocal2
+getlocal1
+pushstring "_"
+callproperty QName(PackageNamespace(""),"indexOf"), 1
+convert_i
+setlocal3
+getlocal3
+pushbyte 0
+ifngt done
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+pushstring "A001"
+callproperty QName(PackageNamespace(""),"indexRoleModelXML"), 1
+callproperty QName(PackageNamespace(""),"parent"), 0
+pushstring "pk_"
+getlocal1
+pushbyte 0
+getlocal3
+callproperty QName(PackageNamespace(""),"substr"), 2
+add
+getproperty MultinameLA([PackageNamespace("")])
+setlocal 4
+getlocal 4
+callproperty QName(PackageNamespace(""),"length"), 0
+pushbyte 0
+ifngt done
+getlocal2
+getlocal 4
+convert_d
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal2
+getlocal 4
+convert_d
+setproperty QName(PackageNamespace(""),"scaleY")
+done:
+getlocal2
+returnvalue
+end ; code
+end ; body
+end ; method

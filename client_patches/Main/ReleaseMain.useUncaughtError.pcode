@@ -1,0 +1,19 @@
+; Pirate King emulator client patch: the release build switched the uncaught error handler off (false), so
+; main.onUncaughtError (which reports to debug.clientError) was never registered. On, script errors reach
+; logs/server.log; players still see nothing, as before.
+method
+name null
+returns QName(PackageNamespace(""),"Boolean")
+body
+maxstack 1
+localcount 1
+initscopedepth 11
+maxscopedepth 12
+code
+getlocal0
+pushscope
+pushtrue
+returnvalue
+end ; code
+end ; body
+end ; method

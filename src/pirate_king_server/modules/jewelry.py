@@ -7,13 +7,18 @@
   pending refresh, paid per layer in gold + belly, energy stones + belly, or refining stones; ``replace`` keeps the
   pending attribute of a layer (0: of every layer).
 
-``emoyinzi`` is the demon kernels of the devil fruit factory. Not ported: ``sealTransfer``,
-``reBrith`` (they need the gift house's decomposition values).
+* ``sealTransfer`` moves every seal attribute of one jewelry onto another of the same kind and no lower quality, for
+  the energy refresh price of those layers, plus a VIP free transfer (weekly), gold or an item.
+* ``reBrith`` sets a jewelry back to enhancement 0 with no seals, for the element stones of its enhancements.
+
+``emoyinzi`` is the demon kernels of the devil fruit factory. 🧪 Both take only the player's own jewelry (rpcfw
+did not check the owner, nor that ``reBrith`` was given jewelry).
 """
 
 from __future__ import annotations
 
 import random
+import time
 from typing import Any
 
 from ..rpc import RpcError, Session, rpc
@@ -225,3 +230,85 @@ def replace(session: Session, item_id: Any, layer: Any) -> dict[str, Any]:
         fresh.clear()
     item.set_text(world, int(row["item_id"]), text)
     return {"success": True, "sealinfo": text[SEAL], "freshinfo": fresh}
+
+
+#: ``JewelryDef::JEWELRY_SEALTRANSFER_TYPE_*``
+TRANSFER_FREE, TRANSFER_GOLD, TRANSFER_ITEM = 0, 1, 2
+
+
+@rpc("jewelry.sealTransfer")
+@bag._failing_returns(lambda: {"success": False})
+def seal_transfer(session: Session, item_a: Any, item_b: Any, kind: Any) -> dict[str, Any]:
+    world, uid, kind = session.world, _uid(session), int(kind)
+    refused: dict[str, Any] = {"success": False}
+    a, b = _jewelry(world, uid, int(item_a)), _jewelry(world, uid, int(item_b))
+    if a is None or b is None or int(item_a) == int(item_b):
+        return refused
+    if _attr(world, a, "equipType") != _attr(world, b, "equipType"):
+        return refused
+    if int(_attr(world, b, "item_quality") or 0) < int(_attr(world, a, "item_quality") or 0):
+        return refused
+    text_a, text_b = _text(a), _text(b)
+    if not text_a[SEAL]:
+        return refused
+    info = load(world, uid)
+    vip = int(user.get_fields(world, uid, ["vip"])["vip"])
+    conf = world.table("VIP")[vip]["Seal_freeFreshNum"]
+    gold = 0
+    the_bag = bag.Bag(world, uid)
+    if kind == TRANSFER_FREE:
+        if int(conf["free_num"]) <= info["vip_free_num"]:
+            return refused
+        world.database.update(TABLE, {"vip_free_num": info["vip_free_num"] + 1, "vip_time": int(time.time())},
+                              [("uid", "=", uid)])
+    elif kind == TRANSFER_GOLD:
+        gold = int(conf["gold"])
+        if gold > 0 and not user.add_resource(world, uid, "gold_num", -gold):
+            raise bag._Failed
+    elif kind == TRANSFER_ITEM:
+        if int(conf["itemid"]) > 0 and not the_bag.delete_by_template(int(conf["itemid"]), 1):
+            raise bag._Failed
+    else:
+        return refused
+    costs = dict(_attr(world, a, "energySmithCost") or {})
+    belly = sum(int(costs[layer]["belly"]) for layer in text_a[SEAL] if layer in costs)
+    energy = sum(int(costs[layer]["energy"]) for layer in text_a[SEAL] if layer in costs)
+    if belly > 0 and not user.add_resource(world, uid, "belly_num", -belly):
+        raise bag._Failed
+    if energy > load(world, uid)["energy"]:
+        raise bag._Failed
+    if energy:
+        add_stones(world, uid, energy=-energy)
+    text_b[SEAL].update(text_a[SEAL])
+    text_a[SEAL] = {}
+    item.set_text(world, int(a["item_id"]), text_a)
+    item.set_text(world, int(b["item_id"]), text_b)
+    return {"success": True, "seal_info_a": {}, "seal_info_b": text_b[SEAL], "baginfo": the_bag.update(),
+            "gold": gold, "belly": belly, "energy": energy}
+
+
+def reborn_stones(world: World, row: dict[str, Any]) -> int:
+    """``getRebornNum``: the element stones of every enhancement step reached."""
+    level = _text(row)["reinforce_level"]
+    total = 0
+    for step in dict(_attr(world, row, "strengthProperty") or {}).values():
+        if int(step["limit"]) > level:
+            break
+        total += int(step["costnum"])
+    return total
+
+
+@rpc("jewelry.reBrith")
+def re_brith(session: Session, item_id: Any) -> dict[str, Any]:
+    world, uid = session.world, _uid(session)
+    row = _jewelry(world, uid, int(item_id))
+    if row is None:
+        return {"success": False, "elementsStone": 0}
+    stones = reborn_stones(world, row)
+    text = _text(row)
+    text.update({"reinforce_level": 0, SEAL: {}, FRESH: {}})
+    item.set_text(world, int(row["item_id"]), text)
+    add_stones(world, uid, element=stones)
+    new = item.get(world, int(row["item_id"]))
+    assert new is not None
+    return {"success": True, "elementsStone": stones, "item_text": item.info(world, new)}

@@ -56,6 +56,8 @@ _RATIOS = (
     ("killDamageIgnoreRatio", 49, 106, 1, 74), ("magicDamageIgnoreRatio", 50, 104, 2, 76),
     ("physicalDamageIgnoreRatio", 48, 105, 0, 72),
 )
+#: ``getTalentFightForce``: phyFDmgRatio ... mgcFEptRatio; ``FightforceConf``
+TALENT_COLUMNS, TALENT_FIX, SAN_WEI_FIX = range(45, 51), -37500, -15000
 #: ``modify*`` keys -> columns (normalAttRatio ... treatedRatio).
 _MODIFY = {"modifyPhysicalAttack": 215, "modifyPhysicalDefend": 216, "modifyRageAttack": 217,
            "modifyRageDefend": 218, "modifyCureRatio": 219, "modifyBeCuredRatio": 220}
@@ -96,6 +98,8 @@ class Creature:
         self.level = level
         self.ext_attr = dict(ext_attr or {})
         self.rage_skill = rage_skill
+        #: 🧪 A multiplier on the maximum hp (1 in the original); campaign giants use it (``copy.GIANT_HP_SCALE``).
+        self.hp_scale = 1.0
 
     def get_level(self) -> int:
         return self.level if self.level != 0 else int(num(self.row[LEVEL]))
@@ -107,7 +111,7 @@ class Creature:
 
     def max_hp(self) -> float:
         """``getMaxHp``: the hp bonus ratio is not applied (``* (1 + 0)`` in the original)."""
-        return self.hp_base() + self.get_level() * num(self.row[HP_ICS])
+        return (self.hp_base() + self.get_level() * num(self.row[HP_ICS])) * self.hp_scale
 
     def hid(self) -> int:
         return self.id
@@ -163,6 +167,23 @@ class Creature:
             value += value * (row.get(ratio, 0.0) / 10000)
             result.append(value)
         return result[0], result[1], result[2]
+
+    def fight_force(self) -> int:
+        """``Creature::getFightForce``: each attack / defence (with its ratio), a tenth of the health, the absolute
+        stats, the talents (``TALENT_FIX``) and the three base stats (``SAN_WEI_FIX``)."""
+        row = self._nude()
+        level, sanwei = row[LEVEL], self.sanwei(row)
+        force = 0.0
+        pairs = zip(_ATK_DEF_BASE, _ATK_DEF_ADDITION, strict=True)
+        for (_key, index, conv, base, ics), (_name, ratio_base, ratio_ics) in pairs:
+            value = sanwei[index] / 100 * row.get(conv, 0.0) + row.get(base, 0.0) + level * row.get(ics, 0.0)
+            ratio = row.get(ratio_base, 0.0) + level * row.get(ratio_ics, 0.0)
+            force += int(value * (1 + ratio / 10000))
+        force += int(self.max_hp() / 10)
+        force += sum(int(row.get(column, 0.0)) for column in _FINAL.values())
+        force += int((sum(row.get(column, 0.0) for column in TALENT_COLUMNS) + TALENT_FIX) / 4)
+        force += sum(sanwei) + SAN_WEI_FIX
+        return int(force)
 
     def info(self) -> dict[str, Any]:
         """``getInfo``."""

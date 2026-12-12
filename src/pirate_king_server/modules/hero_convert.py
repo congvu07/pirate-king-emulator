@@ -5,8 +5,7 @@ Needs: not in the formation, ``rebirth`` rebirths, ``level``, ``goodwill_level``
 and blue (1) / purple (2) souls. ``pre_htid``: the previous step must have been converted first. Devil fruits that
 were the old hero's own fruit in a slot become the new hero's fruit for that slot.
 
-Not ported: conversions whose ``copy`` (a hero copy dungeon to clear first) is set, 14 of 106: hero copies are not
-ported, so these are refused.
+``copy`` (14 of 106): that hero copy stage must have been cleared first (``HeroCopyLogic::isCopyOver``).
 """
 
 from __future__ import annotations
@@ -36,7 +35,10 @@ def convert_hero(world: World, uid: int, row: dict[str, Any]) -> None:
     if int(row["va_hero"].get("goodwill", {}).get("level") or 0) < int(cfg["goodwill_level"]):
         raise RpcError("fake", "the hero's goodwill is too low")
     if int(cfg["copy"]):
-        raise RpcError("fake", "needs a hero copy, which is not available on this server")
+        from . import herocopy
+
+        if not herocopy.is_copy_over(world, uid, int(cfg["copy"])):
+            raise RpcError("fake", f"hero copy {cfg['copy']} must be cleared first")
     va = user._va_user(world, uid)
     converted = [int(h) for h in va.get("convert_heroes") or []]
     if int(cfg["pre_htid"]) > 0 and int(cfg["pre_htid"]) not in converted:

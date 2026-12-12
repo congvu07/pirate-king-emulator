@@ -1,0 +1,626 @@
+; Pirate King emulator client patch: in battle, a player hero (template id below 1000000) whose model is drawn
+; taller than 170 px (its head point, from roleModelConfig.xml) is shrunk to that height: giants and 3x3 boss
+; models used by recruitable heroes covered the fighters around them (normal heroes are 126-170 px). The model's head, heart and attack points
+; are scaled the same, so the hp bar, name and hit effects follow. Monsters keep their size (bosses fill the grid).
+; The scale is noted on the model config's root as attribute pk_<model> (1 when not shrunk), which
+; SourceManager.getRenderItem applies to the model's attack, move and hit animations.
+method
+name null
+flag HAS_OPTIONAL
+param QName(PackageNamespace(""),"uint")
+param QName(PackageNamespace(""),"String")
+param QName(PackageNamespace("display.grid"),"Parallelogram")
+param QName(PackageNamespace(""),"String")
+param QName(PackageNamespace(""),"uint")
+param QName(PackageNamespace(""),"int")
+optional Integer(0)
+returns null
+
+body
+maxstack 10
+localcount 13
+initscopedepth 10
+maxscopedepth 11
+
+code
+getlocal0
+pushscope
+getlocal0
+newarray 0
+initproperty QName(PackageNamespace(""),"delBuffIdArr")
+getlocal0
+constructsuper 0
+getlocal0
+getlocal 4
+initproperty QName(PrivateNamespace(null,"54"),"_roleType")
+getlocal0
+getlocal 6
+initproperty QName(PackageNamespace(""),"curHeroHtid")
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal2
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"getRoleActionName"), 2
+coerce_s
+setlocal 7
+getlocal0
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"instance")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"getRoleDirection"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_direction")
+getlocal0
+getlex Multiname("Vector",[PrivateNamespace(null,"54"),PackageNamespace(""),PrivateNamespace(null,"202"),PackageNamespace("display"),PackageInternalNs("display"),Namespace("http://adobe.com/AS3/2006/builtin"),PackageNamespace("mmo.ui.control.toolTip"),ProtectedNamespace("display:PlayerRole"),StaticProtectedNs("display:PlayerRole"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher"),PackageNamespace("__AS3__.vec")])
+getlex QName(PackageNamespace("display"),"Buff")
+applytype 1
+construct 0
+initproperty QName(PrivateNamespace(null,"54"),"_buffList")
+getlocal0
+findpropstrict QName(PackageNamespace("display"),"BattleMovieClip")
+getlocal 7
+pushtrue
+constructprop QName(PackageNamespace("display"),"BattleMovieClip"), 2
+initproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+getlex QName(PackageNamespace("display"),"BattleMovieClip")
+astypelate
+pushfalse
+setproperty QName(PackageNamespace(""),"dispatchEvt")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+pushtrue
+setproperty QName(PackageNamespace(""),"loop")
+getlocal0
+getlocal1
+initproperty QName(PrivateNamespace(null,"54"),"_id")
+getlocal0
+getlocal3
+initproperty QName(PrivateNamespace(null,"54"),"_position")
+getlocal0
+getlocal3
+getproperty QName(PackageNamespace(""),"centerPoint")
+getproperty QName(PackageNamespace(""),"x")
+initproperty QName(PackageNamespace(""),"x")
+getlocal0
+getlocal3
+getproperty QName(PackageNamespace(""),"centerPoint")
+getproperty QName(PackageNamespace(""),"y")
+initproperty QName(PackageNamespace(""),"y")
+getlocal0
+findpropstrict QName(PackageNamespace("flash.geom"),"Point")
+getlocal0
+getproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"y")
+constructprop QName(PackageNamespace("flash.geom"),"Point"), 2
+initproperty QName(PackageNamespace(""),"currentPosition")
+getlocal0
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexPlayerHeartPoint"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_heartPoint")
+getlocal0
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexPlayerHeadPoint"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getlocal0
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexPlayerAttackRemotePoint"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+getlocal0
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexPlayerRageSkillRemotePoint"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_rageSkillRomotePoint")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+iffalse pknotag
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexRoleModelXML"), 1
+callproperty QName(PackageNamespace(""),"parent"), 0
+pushstring "pk_"
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+add
+pushbyte 1
+setproperty MultinameLA([PackageNamespace("")])
+pknotag:
+getlocal 6
+pushint 1000000
+ifge pkskip
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+iffalse pkskip
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"y")
+pushshort -170
+ifnlt pkskip
+pushshort -170
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"y")
+divide
+setlocal 12
+getlex QName(PackageNamespace("game.xmlParsers.battle"),"BattleConfigerXMLManager")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+callproperty QName(PackageNamespace(""),"indexRoleModelXML"), 1
+callproperty QName(PackageNamespace(""),"parent"), 0
+pushstring "pk_"
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+add
+getlocal 12
+setproperty MultinameLA([PackageNamespace("")])
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+getlocal 12
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_standAnimation")
+getlocal 12
+setproperty QName(PackageNamespace(""),"scaleY")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+iffalse pknext0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+dup
+getproperty QName(PackageNamespace(""),"x")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+dup
+getproperty QName(PackageNamespace(""),"y")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"y")
+pknext0:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_heartPoint")
+iffalse pknext1
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_heartPoint")
+dup
+getproperty QName(PackageNamespace(""),"x")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_heartPoint")
+dup
+getproperty QName(PackageNamespace(""),"y")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"y")
+pknext1:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+iffalse pknext2
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+dup
+getproperty QName(PackageNamespace(""),"x")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+dup
+getproperty QName(PackageNamespace(""),"y")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"y")
+pknext2:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rageSkillRomotePoint")
+iffalse pknext3
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rageSkillRomotePoint")
+dup
+getproperty QName(PackageNamespace(""),"x")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rageSkillRomotePoint")
+dup
+getproperty QName(PackageNamespace(""),"y")
+getlocal 12
+multiply
+setproperty QName(PackageNamespace(""),"y")
+pknext3:
+pkskip:
+findpropstrict QName(PackageNamespace("flash.text"),"TextFormat")
+constructprop QName(PackageNamespace("flash.text"),"TextFormat"), 0
+coerce QName(PackageNamespace("flash.text"),"TextFormat")
+dup
+setlocal 8
+pushbyte 10
+setproperty QName(PackageNamespace(""),"size")
+getlocal 8
+pushint 16777215
+setproperty QName(PackageNamespace(""),"color")
+getlocal0
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+getlocal 5
+callproperty QName(PackageNamespace(""),"indexHeroNameColor"), 1
+initproperty QName(PrivateNamespace(null,"54"),"_nameColor")
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"instance")
+getlex QName(PackageNamespace(""),"BattleSkinNames")
+getproperty QName(PackageNamespace(""),"RED_PROGRESS_BAR_SMALL_PROGRESSSKIN")
+callproperty QName(PackageNamespace(""),"getSkinByName"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setlocal 9
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"instance")
+getlex QName(PackageNamespace(""),"BattleSkinNames")
+getproperty QName(PackageNamespace(""),"BATTLE_PROGRESS_BG_SMALL_SKIN")
+callproperty QName(PackageNamespace(""),"getSkinByName"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setlocal 10
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"instance")
+getlex QName(PackageNamespace(""),"BattleSkinNames")
+getproperty QName(PackageNamespace(""),"BATTLE_PROGRESS_BG_SMALL_SKIN")
+callproperty QName(PackageNamespace(""),"getSkinByName"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setlocal 11
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.progressBar"),"ProgressBar")
+getlocal 9
+getlocal 10
+pushbyte 55
+constructprop QName(PackageNamespace("mmo.ui.control.progressBar"),"ProgressBar"), 3
+initproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+iffalse ofs017f
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"width")
+pushbyte 2
+divide
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"y")
+pushbyte 15
+subtract
+setproperty QName(PackageNamespace(""),"y")
+jump ofs01f0
+ofs017f:
+getlocal0
+findpropstrict QName(PackageNamespace("flash.geom"),"Point")
+constructprop QName(PackageNamespace("flash.geom"),"Point"), 0
+initproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getlocal0
+findpropstrict QName(PackageNamespace("flash.geom"),"Point")
+constructprop QName(PackageNamespace("flash.geom"),"Point"), 0
+initproperty QName(PrivateNamespace(null,"54"),"_heartPoint")
+findpropstrict QName(PackageNamespace("game"),"clientTrace")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+pushstring "未找到该模型挂点配置文件,ErrorCode: 100001,具体询问 晓明"
+add
+callpropvoid QName(PackageNamespace("game"),"clientTrace"), 1
+getlex QName(PackageNamespace("mmo"),"Config")
+getproperty QName(PackageNamespace(""),"clientDebug")
+iffalse ofs01b9
+getlex QName(PackageNamespace("mmo.ui.control"),"PopUpCenter")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleType")
+pushstring "未找到该模型挂点配置文件 ErrorCode: 100001,具体询问 晓明"
+add
+callpropvoid QName(PackageNamespace(""),"alertWin"), 1
+ofs01b9:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlocal0
+getlocal0
+callproperty QName(PackageNamespace(""),"getBounds"), 1
+getproperty QName(PackageNamespace(""),"width")
+negate
+pushbyte 2
+divide
+getlocal 10
+getproperty QName(PackageNamespace(""),"width")
+pushbyte 2
+divide
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlocal0
+getlocal0
+callproperty QName(PackageNamespace(""),"getBounds"), 1
+getproperty QName(PackageNamespace(""),"height")
+negate
+getlocal 10
+getproperty QName(PackageNamespace(""),"height")
+subtract
+pushbyte 5
+subtract
+setproperty QName(PackageNamespace(""),"y")
+ofs01f0:
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"manlyData")
+getlocal0
+getproperty QName(PackageNamespace(""),"curHeroHtid")
+callproperty QName(PackageNamespace(""),"judeAfterTwoManlyHero"), 1
+convert_b
+dup
+iftrue ofs021c
+pop
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"manlyData")
+getlocal0
+getproperty QName(PackageNamespace(""),"curHeroHtid")
+callproperty QName(PackageNamespace(""),"judeHeroInPushTower"), 1
+convert_b
+ofs021c:
+iffalse ofs0261
+getlocal0
+findpropstrict QName(PackageNamespace("application.utils"),"BattleBloodBar")
+constructprop QName(PackageNamespace("application.utils"),"BattleBloodBar"), 0
+initproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"x")
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"y")
+pushbyte 3
+subtract
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"mouseChildren")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"mouseEnabled")
+ofs0261:
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"mouseChildren")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"mouseEnabled")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameColor")
+pushint 16777215
+ifne ofs02b9
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "battle.8"
+callproperty QName(PackageNamespace(""),"getString"), 1
+findpropstrict QName(PackageNamespace("flash.text"),"TextFormat")
+pushstring "Verdana"
+pushbyte 12
+pushint 16775474
+constructprop QName(PackageNamespace("flash.text"),"TextFormat"), 3
+findpropstrict QName(PackageNamespace("flash.filters"),"GlowFilter")
+pushint 2565927
+pushbyte 1
+pushbyte 2
+dup
+pushbyte 10
+constructprop QName(PackageNamespace("flash.filters"),"GlowFilter"), 5
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+initproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+jump ofs02ec
+ofs02b9:
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "battle.8"
+callproperty QName(PackageNamespace(""),"getString"), 1
+findpropstrict QName(PackageNamespace("flash.text"),"TextFormat")
+pushstring "Verdana"
+pushbyte 12
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameColor")
+constructprop QName(PackageNamespace("flash.text"),"TextFormat"), 3
+findpropstrict QName(PackageNamespace("flash.filters"),"GlowFilter")
+pushint 2565927
+pushbyte 1
+pushbyte 2
+dup
+pushbyte 10
+constructprop QName(PackageNamespace("flash.filters"),"GlowFilter"), 5
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+initproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+ofs02ec:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+pushfalse
+setproperty QName(PackageNamespace(""),"selectable")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+pushfalse
+setproperty QName(PackageNamespace(""),"mouseEnabled")
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_roleName")
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_nameTxt")
+callproperty QName(PackageNamespace(""),"getWidth"), 0
+pushbyte 2
+divide
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+findpropstrict QName(PackageNamespace("flash.display"),"Bitmap")
+constructprop QName(PackageNamespace("flash.display"),"Bitmap"), 0
+initproperty QName(PrivateNamespace(null,"54"),"_rolePaticalaerBitmap")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rolePaticalaerBitmap")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"x")
+pushbyte 20
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rolePaticalaerBitmap")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getproperty QName(PackageNamespace(""),"y")
+pushbyte 20
+subtract
+setproperty QName(PackageNamespace(""),"y")
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"manlyData")
+getlocal0
+getproperty QName(PackageNamespace(""),"curHeroHtid")
+callproperty QName(PackageNamespace(""),"judeAfterTwoManlyHero"), 1
+convert_b
+dup
+iftrue ofs0381
+pop
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"manlyData")
+getlocal0
+getproperty QName(PackageNamespace(""),"curHeroHtid")
+callproperty QName(PackageNamespace(""),"judeHeroInPushTower"), 1
+convert_b
+ofs0381:
+iffalse ofs039b
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+getlex QName(PackageNamespace(""),"showBloodBar")
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+jump ofs03b5
+ofs039b:
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_bloodBar")
+getlex QName(PackageNamespace(""),"showBloodBar")
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+iffalse ofs03b5
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_strongBloodBar")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+ofs03b5:
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_rolePaticalaerBitmap")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlex QName(PackageNamespace("sourceManager"),"SourceManager")
+getproperty QName(PackageNamespace(""),"onLineDebug")
+iffalse ofs0421
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+pushint 16711680
+callpropvoid QName(PackageNamespace(""),"beginFill"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"x")
+decrement
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_headPoint")
+getproperty QName(PackageNamespace(""),"y")
+decrement
+pushbyte 2
+dup
+callpropvoid QName(PackageNamespace(""),"drawRect"), 4
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+callpropvoid QName(PackageNamespace(""),"endFill"), 0
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+pushint 16711680
+callpropvoid QName(PackageNamespace(""),"beginFill"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+getproperty QName(PackageNamespace(""),"x")
+decrement
+getlocal0
+getproperty QName(PrivateNamespace(null,"54"),"_attackRomotePoint")
+getproperty QName(PackageNamespace(""),"y")
+decrement
+pushbyte 2
+dup
+callpropvoid QName(PackageNamespace(""),"drawRect"), 4
+getlocal0
+getproperty QName(PackageNamespace(""),"graphics")
+callpropvoid QName(PackageNamespace(""),"endFill"), 0
+ofs0421:
+getlocal0
+callpropvoid QName(PackageNamespace(""),"refresh"), 0
+returnvoid
+end ; code
+end ; body
+end ; method

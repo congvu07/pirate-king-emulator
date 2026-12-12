@@ -67,16 +67,17 @@ async def test_fish_farm(world: World) -> None:
     assert user.get_fields(world, uid, ["gold_num"])["gold_num"] == gold  # the first catch is free
     farmed = await call(s, "allblue.farmFish", 0)
     assert farmed["ret"] == "ok" and farmed["fishqueue"][0]["fishid"] == caught["fish"]
-    assert farmed["fishqueue"][0]["fishnum"] == 20
+    harvest_size = int(allblue._fish(world)[caught["fish"]]["get_fish_count"])  # 10 or 20, by the fish
+    assert farmed["fishqueue"][0]["fishnum"] == harvest_size
     assert (await call(s, "allblue.fishing", 0))["ret"] == "noRipe"
     assert await call(s, "allblue.farmFish", 0) == "noPermission"
 
-    # ripe: harvest 20 fish, the pond is empty again
+    # ripe: harvest the fish, the pond is empty again
     row = allblue.load(world, uid)
     row["va_farmfish_queueInfo"][0]["etime"] = int(time.time()) - 1
     allblue.save(world, row)
     harvest = await call(s, "allblue.fishing", 0)
-    assert harvest["ret"] == "ok" and harvest["item"] == {"item_template_id": caught["fish"], "item_num": 20}
+    assert harvest["ret"] == "ok" and harvest["item"] == {"item_template_id": caught["fish"], "item_num": harvest_size}
     assert (await call(s, "allblue.farmFishInfo"))["fftimes"] == 2 + vip["free_farmfish_times"]
 
 
@@ -90,3 +91,102 @@ async def test_friend_ponds(world: World) -> None:
     assert pond["ret"] == "ok" and pond["myself"]["tftimes"] == 5
     assert (await call(s, "allblue.thiefFish", other.uid, 0))["ret"] == "noFish"
     assert (await call(s, "allblue.wishFish", other.uid, 0))["ret"] == "noFish"
+
+
+async def test_ponds_go_out_as_an_array(world: World) -> None:
+    """The client reads ``fishqueue`` as an Array (``MyFishProxy.setOrderListData`` loops over its length); sent as
+    an object it showed no pond and nothing could be bred."""
+    from pirate_king_server.protocol import amf3
+
+    s, _ = await _ready(world, 8303)
+    for reply in (await call(s, "allblue.farmFishInfo"), await call(s, "allblue.getFarmFishInfo")):
+        assert isinstance(reply["fishqueue"], amf3.PhpArray)
+        encoded = amf3.encode(reply, php=True)
+        assert amf3.decode(encoded)["fishqueue"] == [dict(q) for _, q in sorted(reply["fishqueue"].items())]
+
+
+def _bot_with_ponds(world: World) -> tuple[int, int]:
+    """A harbour bot whose pond 0 is ripe and pond 1 growing; returns (bot, the fish in pond 0)."""
+    from pirate_king_server.modules import harbor_bots
+
+    bot = harbor_bots._create(world, 0, 1, 30)
+    allblue.stock_bot_ponds(world, bot)
+    row = allblue.load(world, bot)
+    queues = row["va_farmfish_queueInfo"]
+    now = int(time.time())
+    for queue_id, (begin, end) in {0: (now - 9000, now - 10), 1: (now - 100, now + 9000)}.items():
+        queues[queue_id].update(fishid=200001, btime=begin, etime=end, fstatus=allblue.FISH_FARM, tfcount=0,
+                                wfcount=0, thief=[], wisher=[])
+    allblue.save(world, row)
+    return bot, 200001
+
+
+async def test_steal_and_bless_at_a_bot(world: World) -> None:
+    """Stealing takes a tenth of the harvest from a friend's ripe pond; blessing makes a growing fish ripen 30 minutes
+    sooner and pays the blesser; both come back as pushes; a pond can't be robbed twice by the same thief."""
+    from test_gameplay import _pushes
+
+    s, uid = await _ready(world, 8305)
+    bot, fish = _bot_with_ponds(world)
+    await call(s, "friend.addFriend", bot)
+    page = await call(s, "allblue.getFriendList", 1, 10)
+    assert page["userinfo"][bot]["isthief"] == 1 and page["userinfo"][bot]["iswish"] == 1
+    assert (await call(s, "allblue.thiefFish", bot, 1))["ret"] == "noRipe"
+
+    sent = _pushes(s)
+    assert await call(s, "allblue.thiefFish", bot, 0) == {"ret": "ok"}
+    names = [name for name, _ in sent]
+    assert "fish.steal" in names and "re.bag.bagInfo" in names
+    added = next(p for n, p in sent if n == "fish.add")
+    take = -(-int(allblue._fish(world)[fish]["get_fish_count"]) // 10)
+    assert added["ret"] == "ok" and added["res"]["item_template_id"] == fish and added["res"]["item_num"] == take
+    assert added["res"]["queueInfo"][0]["thief"] == 1
+    assert (await call(s, "allblue.thiefFish", bot, 0))["ret"] == "qStolen"
+    assert allblue.load(world, bot)["va_farmfish_queueInfo"][0]["tfcount"] == 1
+    assert (await call(s, "allblue.goFriendFishpond", bot))["myself"]["tftimes"] == 4
+
+    etime = allblue.load(world, bot)["va_farmfish_queueInfo"][1]["etime"]
+    belly = user.get_fields(world, uid, ["belly_num"])["belly_num"]
+    sent.clear()
+    assert await call(s, "allblue.wishFish", bot, 1) == {"ret": "ok"}
+    assert next(p for n, p in sent if n == "fish.willFriend")["ret"] == "ok"
+    assert allblue.load(world, bot)["va_farmfish_queueInfo"][1]["etime"] == etime - 1800
+    level = user.master_level(world, uid)
+    assert user.get_fields(world, uid, ["belly_num"])["belly_num"] == belly + 200 * level
+    assert (await call(s, "allblue.wishFish", bot, 1))["ret"] == "qWished"
+    assert (await call(s, "allblue.wishFish", bot, 0))["ret"] == "ripe"
+
+
+async def test_steal_from_a_vassal(world: World) -> None:
+    """A vassal's fish can be stolen while growing, and then the vassal is paid for it; the vassal lists show it."""
+    from pirate_king_server.modules import vassal
+
+    s, uid = await _ready(world, 8306)
+    bot, fish = _bot_with_ponds(world)
+    assert (await call(s, "allblue.thiefFish", bot, 1))["ret"] == "err"  # neither a friend nor a vassal
+    vassal._set(world, uid, bot)
+    listed = await call(s, "allblue.getSubordinateList")
+    assert listed[bot]["isthief"] == 1 and listed[bot]["uid"] == bot
+    growing = await call(s, "allblue.getSubordinateFishList")
+    assert growing[0]["uid"] == bot and fish in {f["fishid"] for f in growing[0]["fishinfo"]}
+    assert (await call(s, "allblue.goFriendFishpond", bot))["issubord"] is True
+    belly = user.get_fields(world, bot, ["belly_num"])["belly_num"]
+    assert await call(s, "allblue.thiefFish", bot, 1) == {"ret": "ok"}
+    paid = int(allblue._fish(world)[fish]["rand_steal_compention"]) * user.master_level(world, bot)
+    assert user.get_fields(world, bot, ["belly_num"])["belly_num"] == belly + paid
+
+
+def test_bots_restock_their_ponds(world: World) -> None:
+    """🧪 A bot's empty pond, or a ripe one robbed as often as allowed, gets a new fish; the rest are kept."""
+    bot, _ = _bot_with_ponds(world)
+    row = allblue.load(world, bot)
+    queues = row["va_farmfish_queueInfo"]
+    queues[0]["tfcount"] = 2
+    queues[2].update(fishid=0)
+    kept = dict(queues[1])
+    allblue.save(world, row)
+    allblue.stock_bot_ponds(world, bot)
+    after = allblue.load(world, bot)["va_farmfish_queueInfo"]
+    assert after[0]["tfcount"] == 0 and after[0]["fishid"] and after[2]["fishid"]
+    assert after[1]["fishid"] == kept["fishid"] and after[1]["etime"] == kept["etime"]
+    assert all(q["qstatus"] == allblue.QUEUE_OPEN and q["isboot"] == 0 for q in after.values())

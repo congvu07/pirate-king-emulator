@@ -1,0 +1,112 @@
+; Pirate King emulator client patch: scale the whole game with the window (StageScaleMode.SHOW_ALL, centred)
+; instead of NO_SCALE / TOP_LEFT, so the fixed-size backgrounds grow when the window is maximized.
+method
+name null
+flag NEED_ACTIVATION
+param QName(PackageNamespace("flash.events"),"Event")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 3
+localcount 4
+initscopedepth 10
+maxscopedepth 15
+trait slot QName(PackageInternalNs(""),"event")
+slotid 1
+type QName(PackageNamespace("flash.events"),"Event")
+end ; trait
+code
+getlocal0
+pushscope
+newactivation
+dup
+setlocal2
+pushscope
+getscopeobject 1
+getlocal1
+setslot 1
+getlex QName(PackageNamespace(""),"stage")
+getlex QName(PackageNamespace("flash.display"),"StageScaleMode")
+getproperty QName(PackageNamespace(""),"SHOW_ALL")
+setproperty QName(PackageNamespace(""),"scaleMode")
+getlex QName(PackageNamespace(""),"stage")
+pushstring ""
+setproperty QName(PackageNamespace(""),"align")
+getlex QName(PackageNamespace(""),"stage")
+pushbyte 30
+setproperty QName(PackageNamespace(""),"frameRate")
+getlex QName(PackageNamespace(""),"stage")
+pushfalse
+setproperty QName(PackageNamespace(""),"showDefaultContextMenu")
+findproperty QName(PackageNamespace(""),"tabEnabled")
+pushfalse
+initproperty QName(PackageNamespace(""),"tabEnabled")
+findproperty QName(PackageNamespace(""),"tabChildren")
+pushfalse
+initproperty QName(PackageNamespace(""),"tabChildren")
+getlex QName(PackageNamespace("flash.external"),"ExternalInterface")
+getproperty QName(PackageNamespace(""),"available")
+coerce_a
+dup
+iffalse ofs006c
+pop
+getlex QName(PackageNamespace("flash.external"),"ExternalInterface")
+pushstring "doResize"
+callproperty QName(PackageNamespace(""),"call"), 1
+coerce_a
+ofs006c:
+pop
+getlocal0
+callpropvoid QName(ProtectedNamespace("main"),"importDefinitions"), 0
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"36"),"setTextFormatLib"), 0
+getlocal0
+getproperty QName(ProtectedNamespace("main"),"skipLoading")
+coerce_a
+dup
+iffalse ofs0088
+pop
+getlocal0
+callproperty QName(PrivateNamespace(null,"36"),"configAssetsPath"), 0
+coerce_a
+ofs0088:
+pop
+ofs0089:
+getlex QName(PackageNamespace("flash.system"),"Security")
+pushstring "*"
+callpropvoid QName(PackageNamespace(""),"allowDomain"), 1
+getlex QName(PackageNamespace("flash.external"),"ExternalInterface")
+getproperty QName(PackageNamespace(""),"available")
+coerce_a
+dup
+iffalse ofs00b6
+pop
+getlex QName(PackageNamespace("flash.external"),"ExternalInterface")
+pushstring "CallAsFun"
+getlocal0
+getproperty QName(PrivateNamespace(null,"36"),"jsCallAsFun")
+callproperty QName(PackageNamespace(""),"addCallback"), 2
+coerce_a
+ofs00b6:
+pop
+ofs00b7:
+jump ofs00cb
+ofs00bb:
+getlocal0
+pushscope
+getlocal2
+pushscope
+newcatch 0
+dup
+setlocal3
+dup
+pushscope
+swap
+setslot 1
+popscope
+kill 3
+ofs00cb:
+returnvoid
+end ; code
+try from ofs0089 to ofs00b7 target ofs00bb type QName(PackageNamespace(""),"SecurityError") name QName(PackageNamespace(""),"error") end
+end ; body
+end ; method

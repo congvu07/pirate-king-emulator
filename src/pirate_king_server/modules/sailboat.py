@@ -5,12 +5,13 @@ The ship is created the first time it is asked for once switch 6 (BOAT) is open:
 building queue; the captain's room row (``t_captain``) is created with it. Cabins open one by one
 (``openNewCabin``, each behind its own switch) and are upgraded (``upgradeCabinLv``) up to the main character's
 level for ``CABIN_LV[cabin][level]``'s belly, gold and experience. An upgrade puts its ``time`` on the first free
-building queue; a queue busy with 4 hours or more is closed until its time runs out (or one gold per started 10
-minutes clears it). More queues cost gold (``VIP.builder_open_gold``).
+building queue; a queue busy with 24 hours or more (🧪 4 hours in rpcfw) is closed until its time runs out (or one
+gold per started 10 minutes clears it). 🧪 A queue's wait never goes past 24 hours.
+More queues cost gold (``VIP.builder_open_gold``).
 
 Opening the research room opens its first technologies (``sci_tech.open_new``); ship skills need the main
 character's level for their number and technology 10001's level for each (``BOAT.skill_num``, ``skill_lv``).
-The pet cabin's upgrades open pet training slots (``pet.open_train_slot``). Not ported: achievements.
+The pet cabin's upgrades open pet training slots (``pet.open_train_slot``).
 """
 
 from __future__ import annotations
@@ -41,9 +42,13 @@ EQUIP_ARM_TYPES = {CANNON_SLOT: 101, WALLPIECE_SLOT: 102, ARMOUR_SLOT: 103, SAIL
 #: ``SailboatConf``
 BUILD_INIT_NUM = 1
 REFIT_ID_01, REFIT_ID_04 = 1, 4
-BUILDING_MAX_TIME = 14400
+#: 🧪 rpcfw closed a queue once its wait reached 4 hours (14400), so at high levels every queue took one upgrade and
+#: locked. Asked for: a queue takes upgrades until it is 24 hours ahead.
+BUILDING_MAX_TIME = 86400
 BUILDING_BUSY, BUILDING_FREE = "B", "F"
 COIN_TIME = 600
+#: 🧪 Not in rpcfw: a queue's wait never goes past 24 hours (the upgrade that fills it is shortened to fit).
+BUILDING_CAP = 86400
 #: ``BagDef::BAG_INVALID_BAG_ID``
 INVALID_GID = 0
 SKILL_TECH = 10001
@@ -76,7 +81,8 @@ def _uid(session: Session) -> int:
 def _adjust_builders(boat: dict[str, Any], now: int) -> None:
     """``MyBoat::adjustBuilderTime``: a queue whose time has run out is free again."""
     for builder in boat["va_boat_info"]["list_info"]:
-        if int(builder["endtime"]) <= now and builder["state"] != BUILDING_FREE:
+        builder["endtime"] = min(int(builder["endtime"]), now + BUILDING_CAP)  # stored waits too (🧪 cap)
+        if builder["endtime"] <= now and builder["state"] != BUILDING_FREE:
             builder["state"], builder["endtime"] = BUILDING_FREE, now
 
 
@@ -166,10 +172,10 @@ def _builder_free(row: dict[str, Any]) -> bool:
 
 
 def _add_build_time(row: dict[str, Any], seconds: int, now: int) -> None:
-    """``SailboatInfo::updateBuilderInfo``: the first free queue takes the time; it closes at 4 hours ahead."""
+    """``SailboatInfo::updateBuilderInfo``: the first free queue takes the time; it closes at 24 hours ahead (🧪)."""
     for builder in row["va_boat_info"]["list_info"]:
         if builder["state"] == BUILDING_FREE:
-            builder["endtime"] = max(int(builder["endtime"]), now) + seconds
+            builder["endtime"] = min(max(int(builder["endtime"]), now) + seconds, now + BUILDING_CAP)
             if builder["endtime"] >= now + BUILDING_MAX_TIME:
                 builder["state"] = BUILDING_BUSY
             return
@@ -249,6 +255,9 @@ def upgrade_cabin_lv(session: Session, room_id: Any) -> Any:
         pet.open_train_slot(world, uid, level + 1)
     task.notify_operate(world, uid, OPERATE_UPGRADE_BUILDING)
     save(world, row)
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.CABIN_LEVEL, level + 1)
     return list(row["va_boat_info"]["list_info"])
 
 

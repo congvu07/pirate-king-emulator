@@ -27,6 +27,9 @@ class Registry:
         self.methods: dict[str, Method] = {}
         #: rpcfw's response hooks (``hook/*.hook.php``): run after each request, inside its transaction.
         self.hooks: list[Callable[[Session], None]] = []
+        #: rpcfw's request hooks (``FrameworkConfig::$ARR_BEFORE_HOOK``): run before each request with its method;
+        #: an ``RpcError`` refuses it.
+        self.before_hooks: list[Callable[[Session, str], None]] = []
 
     def register(self, name: str, access: Access = Access.LOGGED_IN) -> Callable[[Handler], Handler]:
         """Register ``handler(session, *args)`` as ``name`` (``module.method``, as the client spells it)."""
@@ -41,6 +44,10 @@ class Registry:
 
     def after_request(self, hook: Callable[[Session], None]) -> Callable[[Session], None]:
         self.hooks.append(hook)
+        return hook
+
+    def before_request(self, hook: Callable[[Session, str], None]) -> Callable[[Session, str], None]:
+        self.before_hooks.append(hook)
         return hook
 
 
@@ -72,6 +79,8 @@ async def dispatch(session: Session, request: Request, reg: Registry = registry)
         else:
             # One transaction per request, as each PHP request was: an error undoes the whole call.
             with db.transaction():
+                for before in reg.before_hooks:
+                    before(session, request.method)
                 result = method.handler(session, *args)
                 for hook in reg.hooks:
                     hook(session)

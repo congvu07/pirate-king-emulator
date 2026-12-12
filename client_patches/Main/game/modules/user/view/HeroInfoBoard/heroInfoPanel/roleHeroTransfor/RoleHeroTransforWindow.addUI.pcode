@@ -1,0 +1,957 @@
+; Pirate King emulator client patch: the job change window's job count label ("Lần chuyển nghề") starts at x=130
+; and is 115 wide (the original 161 and 45) so it ends before the number at x=250. Everything else is the original.
+method
+name null
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 5
+localcount 1
+initscopedepth 13
+maxscopedepth 14
+code
+getlocal0
+pushscope
+getlocal0
+getproperty QName(PackageNamespace(""),"titleLabel")
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFF5CE_14px")
+setproperty QName(PackageNamespace(""),"defaultTextFormat")
+getlocal0
+getproperty QName(PackageNamespace(""),"titleLabel")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+setproperty QName(PackageNamespace(""),"filters")
+getlocal0
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.61"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"title")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 0
+initproperty QName(PackageNamespace(""),"needsblockSkin")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+pushbyte 14
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+pushbyte 52
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+pushshort 423
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+pushshort 140
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockSkin")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.62"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+pushstring "board_bg"
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 1
+initproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushbyte 23
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushbyte 82
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushshort 175
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushbyte 104
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin1")
+pushstring ""
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+pushstring "board_bg"
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 1
+initproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+pushshort 196
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+pushbyte 82
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+pushshort 230
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+pushbyte 104
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"needsblockInnerSkin2")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.63"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 0
+initproperty QName(PackageNamespace(""),"getsblockSkin")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+pushbyte 14
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+pushshort 196
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+pushshort 423
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+pushshort 140
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockSkin")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.64"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+pushstring "board_bg"
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 1
+initproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+pushbyte 23
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+pushshort 224
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+pushshort 133
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin1")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.65"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+pushstring "board_bg"
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 1
+initproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+pushshort 155
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+pushshort 224
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+pushshort 152
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin2")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.66"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin")
+pushstring "board_bg"
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard"),"HeroInfoPanelBlockBackSkin"), 1
+initproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+pushshort 307
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+pushshort 224
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+pushbyte 120
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"getsblockInnerSkin3")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.67"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"tileString")
+getlocal0
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "redRightArrow"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+initproperty QName(PackageNamespace(""),"arrow1")
+getlocal0
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "redRightArrow"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+initproperty QName(PackageNamespace(""),"arrow2")
+getlocal0
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "redRightArrow"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+initproperty QName(PackageNamespace(""),"arrow3")
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow1")
+iffalse ofs02a3
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow1")
+pushbyte 107
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow1")
+pushshort 251
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow1")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+ofs02a3:
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow2")
+iffalse ofs02c7
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow2")
+pushbyte 107
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow2")
+pushshort 276
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow2")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+ofs02c7:
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow3")
+iffalse ofs02eb
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow3")
+pushbyte 107
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow3")
+pushshort 300
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"arrow3")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+ofs02eb:
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.53"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring ":"
+add
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFED89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"transforTimeLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeLabel")
+pushshort 130
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeLabel")
+pushbyte 30
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeLabel")
+pushbyte 115
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "0"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_18px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"transforTimeValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeValue")
+pushshort 250
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeValue")
+pushbyte 26
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeValue")
+pushbyte 45
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"transforTimeValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.68"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring ":"
+add
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needLevelLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelLabel")
+pushbyte 41
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelLabel")
+pushbyte 84
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "30"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needLevelValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelValue")
+pushbyte 119
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelValue")
+pushbyte 84
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needLevelValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.69"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring ":"
+add
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needShengWangLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangLabel")
+pushbyte 41
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangLabel")
+pushbyte 108
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "999"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needShengWangValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangValue")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangValue")
+pushbyte 108
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needShengWangValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hero.70"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring ":"
+add
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needMoneyLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyLabel")
+pushbyte 41
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyLabel")
+pushshort 132
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "10000"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needMoneyValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyValue")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyValue")
+pushshort 132
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needMoneyValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "trainHero.34"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushstring ":"
+add
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needExpLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpLabel")
+pushbyte 41
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpLabel")
+pushshort 156
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "1000"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"needExpValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpValue")
+pushbyte 100
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpValue")
+pushshort 156
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"needExpValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.slot"),"Slot")
+constructprop QName(PackageNamespace("mmo.ui.control.slot"),"Slot"), 0
+setproperty QName(PackageNamespace(""),"item1")
+getlocal0
+getproperty QName(PackageNamespace(""),"item1")
+pushshort 226
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"item1")
+pushbyte 114
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"item1")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.slot"),"Slot")
+constructprop QName(PackageNamespace("mmo.ui.control.slot"),"Slot"), 0
+setproperty QName(PackageNamespace(""),"item2")
+getlocal0
+getproperty QName(PackageNamespace(""),"item2")
+pushshort 326
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"item2")
+pushbyte 114
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"item2")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "x1"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"item1NeedNum")
+getlocal0
+getproperty QName(PackageNamespace(""),"item1NeedNum")
+pushshort 278
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"item1NeedNum")
+pushbyte 124
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"item1NeedNum")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring "x1"
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"item2NeedNum")
+getlocal0
+getproperty QName(PackageNamespace(""),"item2NeedNum")
+pushshort 378
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"item2NeedNum")
+pushbyte 124
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"item2NeedNum")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0x00a8ff_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"newNickNameValue")
+getlocal0
+getproperty QName(PackageNamespace(""),"newNickNameValue")
+pushshort 316
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"newNickNameValue")
+pushshort 264
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"newNickNameValue")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard.heroInfoPanel.learnSkill"),"SkillButton")
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard.heroInfoPanel.learnSkill"),"SkillButton"), 0
+setproperty QName(PackageNamespace(""),"skill1")
+getlocal0
+getproperty QName(PackageNamespace(""),"skill1")
+pushshort 175
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"skill1")
+pushshort 255
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"skill1")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"skill1")
+pushfalse
+setproperty QName(PackageNamespace(""),"selectedAble")
+getlocal0
+findpropstrict QName(PackageNamespace("game.modules.user.view.HeroInfoBoard.heroInfoPanel.learnSkill"),"SkillButton")
+constructprop QName(PackageNamespace("game.modules.user.view.HeroInfoBoard.heroInfoPanel.learnSkill"),"SkillButton"), 0
+setproperty QName(PackageNamespace(""),"skill2")
+getlocal0
+getproperty QName(PackageNamespace(""),"skill2")
+pushshort 248
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"skill2")
+pushshort 255
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"skill2")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"skill2")
+pushfalse
+setproperty QName(PackageNamespace(""),"selectedAble")
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "trainHero.7"
+callproperty QName(PackageNamespace(""),"getString"), 1
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"strLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"strLabel")
+pushbyte 43
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"strLabel")
+pushshort 245
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"strLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"strFrom")
+getlocal0
+getproperty QName(PackageNamespace(""),"strFrom")
+pushbyte 81
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"strFrom")
+pushshort 245
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"strFrom")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "trainHero.8"
+callproperty QName(PackageNamespace(""),"getString"), 1
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"agLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"agLabel")
+pushbyte 43
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"agLabel")
+pushshort 269
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"agLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"agFrom")
+getlocal0
+getproperty QName(PackageNamespace(""),"agFrom")
+pushbyte 81
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"agFrom")
+pushshort 269
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"agFrom")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "trainHero.9"
+callproperty QName(PackageNamespace(""),"getString"), 1
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xFFB932_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"intelLabel")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelLabel")
+pushbyte 43
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelLabel")
+pushshort 292
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"intelLabel")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_verdana_0xffed89_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"intelFrom")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelFrom")
+pushbyte 81
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelFrom")
+pushshort 292
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"intelFrom")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"strTo")
+getlocal0
+getproperty QName(PackageNamespace(""),"strTo")
+pushbyte 122
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"strTo")
+pushshort 245
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"strTo")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"agTo")
+getlocal0
+getproperty QName(PackageNamespace(""),"agTo")
+pushbyte 122
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"agTo")
+pushshort 269
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"agTo")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_Verdana_0x00FF00_12px")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 3
+setproperty QName(PackageNamespace(""),"intelTo")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelTo")
+pushbyte 122
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"intelTo")
+pushshort 292
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"intelTo")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.button"),"Button")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "Globalization.37"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushnull
+pushbyte 83
+constructprop QName(PackageNamespace("mmo.ui.control.button"),"Button"), 3
+setproperty QName(PackageNamespace(""),"ok")
+getlocal0
+getproperty QName(PackageNamespace(""),"ok")
+pushbyte 117
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"ok")
+pushshort 338
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"ok")
+pushbyte 83
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"ok")
+pushbyte 28
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"ok")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.button"),"Button")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "Globalization.38"
+callproperty QName(PackageNamespace(""),"getString"), 1
+pushnull
+pushbyte 83
+constructprop QName(PackageNamespace("mmo.ui.control.button"),"Button"), 3
+setproperty QName(PackageNamespace(""),"cancle")
+getlocal0
+getproperty QName(PackageNamespace(""),"cancle")
+pushshort 236
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"cancle")
+pushshort 338
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PackageNamespace(""),"cancle")
+pushbyte 83
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PackageNamespace(""),"cancle")
+pushbyte 28
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"cancle")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+returnvoid
+end ; code
+end ; body
+end ; method

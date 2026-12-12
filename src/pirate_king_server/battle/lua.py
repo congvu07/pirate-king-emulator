@@ -303,9 +303,18 @@ def compile_script(source: str) -> Stmt:
     return _Parser(source).chunk()
 
 
-def run(source: str, attacker: Fields, defender: Fields, cur_attacker: Fields | None, skill: Fields | None) -> int:
-    """``execLuaString``: the script's ``data`` as an int (C's truncating cast)."""
-    env: Env = {"data": 0.0, "attacker": attacker, "defender": defender}
+class _Nobody:
+    """``target`` when the receiver strikes no one: every field reads 0."""
+
+    def lua_field(self, key: str) -> float:
+        return 0.0
+
+
+def run(source: str, attacker: Fields, defender: Fields, cur_attacker: Fields | None, skill: Fields | None,
+        target: Fields | None = None) -> int:
+    """``execLuaString``: the script's ``data`` as an int (C's truncating cast). ``target`` (who the receiver is
+    striking) is not in the original; only the rebuilt fruit buffers read it."""
+    env: Env = {"data": 0.0, "attacker": attacker, "defender": defender, "target": target or _Nobody()}
     if cur_attacker is not None:
         env["curAttacker"] = cur_attacker
     if skill is not None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from test_gameplay import _character
 from test_user import call, pytestmark  # noqa: F401
@@ -61,3 +63,58 @@ async def test_arena_quest(world: World) -> None:
     await call(s, "arena.challenge", target["position"], target["uid"])
     assert (await call(s, "task.complete", 1019))["ret"] == "ok"
     assert 1037 in {q["taskId"] for q in (await call(s, "task.getAllTask"))["canAccept"]}
+
+
+async def test_reward_round(world: World) -> None:
+    from pirate_king_server.modules import mail
+
+    s = await _character(world, 8109)
+    uid = s.uid or 0
+    switch.open_switches(world, uid, [arena.SWITCH_ARENA])
+    await call(s, "arena.enterArena")
+    position = int(world.database.select_one("t_arena", ["position"], [("uid", "=", uid)])["position"])
+    end = arena.reward_time() - 2 * arena.REWARD_LAST_DAYS * 86400  # login already paid the last round
+    arena.run_due(world, end + 60)
+    arena.run_due(world, end + 120)  # once a round
+    row = world.database.select_one("t_arena", ["va_reward", "reward_time"], [("uid", "=", uid)])
+    prize = world.table("ARENA_REWARD")[position]
+    rate = arena.active_rate(end + 60)
+    assert row["va_reward"]["belly"] == int(prize["belly"]) * rate and row["va_reward"]["position"] == position
+    mails = world.database.select(mail.TABLE, ["template_id"], [("reciever_uid", "=", uid)])
+    assert [m["template_id"] for m in mails].count(arena.MAIL_ARENA_AWARD) == 1
+    world.database.update("t_arena", {"reward_time": int(time.time())}, [("uid", "=", uid)])
+    assert await call(s, "arena.hasReward") == 1
+    got = await call(s, "arena.getPositionReward")
+    assert got["ret"] == "ok" and got["res"]["position"] == position
+
+
+async def test_lucky_positions(world: World) -> None:
+    from pirate_king_server.modules import mail
+
+    s = await _character(world, 8110)
+    uid = s.uid or 0
+    switch.open_switches(world, uid, [arena.SWITCH_ARENA])
+    await call(s, "arena.enterArena")
+    position = int(world.database.select_one("t_arena", ["position"], [("uid", "=", uid)])["position"])
+    end = arena.reward_time() - 3 * arena.REWARD_LAST_DAYS * 86400
+    arena.generate_lucky(world, end - arena.REWARD_LAST_DAYS * 86400)  # this round's places
+    row = world.database.select_one(arena.LUCKY_TABLE, ["va_lucky"], [("begin_date", "=", arena._date(end))])
+    assert row is not None and len(row["va_lucky"]) == len(arena.LUCKY_POSITIONS)
+    assert len({e["position"] for e in row["va_lucky"]}) == len(arena.LUCKY_POSITIONS)
+    row["va_lucky"][-1]["position"] = position  # make the character lucky
+    world.database.update(arena.LUCKY_TABLE, {"va_lucky": row["va_lucky"]}, [("begin_date", "=", arena._date(end))])
+    arena.run_due(world, end + 60)
+    mails = world.database.select(mail.TABLE, ["template_id"], [("reciever_uid", "=", uid)])
+    assert arena.MAIL_ARENA_LUCKY_AWARD in [m["template_id"] for m in mails]
+    world.database.conn.execute(f"DELETE FROM {arena.LUCKY_TABLE} WHERE begin_date > ?",  # the login's later rounds
+                                (arena._date(end + arena.REWARD_LAST_DAYS * 86400),))
+    lists = await call(s, "arena.getRewardLuckyList")
+    winner = next(e for e in lists["last"] if e.get("uid") == uid)
+    assert winner["position"] == position and winner["gold"] == 50 and "master_htid" in winner
+    assert len(lists["current"]) == len(arena.LUCKY_POSITIONS) and "uid" not in lists["current"][0]
+
+
+def test_upgrade_broadcast() -> None:
+    assert arena.upgrade_broadcast(150, 250) == 200
+    assert arena.upgrade_broadcast(250, 450) == -1
+    assert arena.upgrade_broadcast(100, 1200) == 1000

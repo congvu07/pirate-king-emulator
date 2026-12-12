@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import time
 
 from test_gameplay import _character
 from test_user import call, pytestmark  # noqa: F401
@@ -45,7 +46,7 @@ async def test_reinforce_raises_level_and_stats(world: World) -> None:
     attack = item.arm_stats(world, row)["physical_attack"]
     # A new character (switch 11 closed) always succeeds.
     ret = await call(s, "forge.reinforce", item_id, False)
-    assert ret["reinforce_success"] is True and ret["reinforce_time"] == 0
+    assert ret["reinforce_success"] is True and ret["reinforce_time"] > 0 and ret["reinforce_freeze"] == 0
     assert _level(world, item_id) == 1
     assert user.get_fields(world, uid, ["belly_num"])["belly_num"] == before - 12
     row = item.get(world, item_id)
@@ -187,3 +188,25 @@ async def test_potentiality_transfer(world: World) -> None:
     assert back == {"transfer_success": False}  # the week's free one is used
     back = await call(s, "forge.potentialityTransfer", target_id, source_id, forge.PTRANSFER_GOLD)
     assert back["transfer_success"] and int(user.get_fields(world, uid, ["gold_num"])["gold_num"]) == 50
+
+
+async def test_freeze_is_reported(world: World) -> None:
+    """The attempt that reaches the cooldown limit says so, so the client offers to clear it with gold."""
+    s, uid, item_id = await _with_saber(world, 7409)
+    await call(s, "forge.getReinforceCD")  # the forge row
+    near = int(time.time()) + forge.FREEZE_TIME - 1
+    world.database.update("t_forge", {"reinforce_time": near, "reinforce_freeze": 0}, [("uid", "=", uid)])
+    ret = await call(s, "forge.reinforce", item_id, False)
+    assert ret["reinforce_freeze"] == 1 and ret["reinforce_time"] > near
+    assert await call(s, "forge.reinforce", item_id, False) == []  # frozen
+    world.database.update(user.TABLE, {"gold_num": 10_000}, [("uid", "=", uid)])
+    assert await call(s, "forge.resetReinforceTime") > 0
+    assert "reinforce_success" in await call(s, "forge.reinforce", item_id, False)
+
+
+async def test_reinforce_to_max(world: World) -> None:
+    s, uid, item_id = await _with_saber(world, 7410, level=8)
+    world.database.update(user.TABLE, {"belly_num": 10_000_000}, [("uid", "=", uid)])
+    ret = await call(s, "forge.reinforce", item_id, forge.SPECIAL_TO_MAX)
+    assert ret["reinforce_success"] is True and _level(world, item_id) == 8 and ret["pk_level"] == 7
+    assert await call(s, "forge.reinforce", item_id, forge.SPECIAL_TO_MAX) == []  # at the character's level

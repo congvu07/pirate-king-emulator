@@ -71,7 +71,7 @@ async def test_full_character_flow(world: World, monkeypatch: pytest.MonkeyPatch
 
     me = await call(s, "user.getUser")
     assert me["uid"] == user["uid"] and me["uname"] == "Luffy" and me["vip"] == 9
-    assert me["belly_num"] == 100_000_000 and me["gold_num"] == 100_000_000
+    assert me["belly_num"] == 100_000_000 and me["gold_num"] == 500_000
     assert me["can_arena_num"] == 0 and me["practice_last_time"] == -1 and me["charge_gold"] == 0
     assert me["login_time"] == s.values["global.login_time"] and me["title"] == 0
     assert me["blueSoul"] == me["purpleSoul"] == me["greenSoul"] == 0

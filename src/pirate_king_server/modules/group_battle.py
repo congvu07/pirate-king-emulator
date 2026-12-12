@@ -17,9 +17,15 @@ cooldown applies.
 characters cannot add you back here, so every character on your friend list counts (``friend.getBestFriend``
 lists them all). Up to 2 friends and 2 vassals per team, as in the original.
 
-Not ported: the live team lobby (``copy.createTeam`` / ``joinTeam``, ``team.*`` beyond an empty ``team.enter``),
-``copy.autoAttackByGold`` (VIP sweep), vassals (``vassal.getVassalUserInfo`` answers none), achievements, chat
-announcements, festival points, and the ``team.reBattleResult`` push (the answer already carries the result).
+The live team lobby (lcserver's ``team.*`` rooms, one per army; ``copy.createTeam`` / ``joinTeam``) is rebuilt from
+the client's ``TeamProxy``: nobody else plays here, so a room only ever holds the player's own team. 🧪 Starting it
+(``team.start``) fills the empty places with the robots of the invite settings and fights as
+``copy.startCommonGroupBattleAutoAttack``, the result pushed as ``team.reBattleResult``. 🧪 The army's
+``least_join_num`` is not asked: the player may start alone (the original answered ``lack_member``). Joining
+answers ``err`` (there is no other team).
+
+Vassals and friends are the robots (``vassal.getVassalUserInfo``). ``copy.autoAttackByGold`` (the client's VIP
+sweep) has no rpcfw code.
 """
 
 from __future__ import annotations
@@ -29,11 +35,11 @@ from datetime import datetime
 from typing import Any
 
 from ..battle import creature
-from ..battle.hero import user_formation
+from ..battle.hero import fight_force, user_formation
 from ..rpc import RpcError, Session, rpc
 from ..util import days_between, is_same_day
 from ..world import World
-from . import bag, battle, copy, daytask, friend, item, task, user
+from . import bag, battle, copy, daytask, friend, guild, item, task, user
 
 TABLE = "t_group_battle"
 #: ``CopyConf``
@@ -133,26 +139,33 @@ def _times_left(world: World, uid: int, row: dict[str, Any], enemy_id: int) -> i
 
 def _use_attack(world: World, uid: int, enemy_id: int) -> bool:
     """``addGroupBattleTimes``: one attack of the day spent; False when none was left."""
+    from . import achievements
+
     row = _load(world, uid)
     if copy._int(_army(world, enemy_id)["type"]) == copy.NORMAL_ENEMY:
         row["normal_last_time"] = int(time.time())
         if int(row["normal_times"]) <= 0:
             return False
         row["normal_times"] = int(row["normal_times"]) - 1
+        kind = achievements.TEAM_BATTLE_TIMES
     else:
         row["activity_last_time"] = int(time.time())
         times = row["va_copy_info"]["copy_times"]
         if int(times.get(enemy_id, 0)) <= 0:
             return False
         times[enemy_id] = int(times[enemy_id]) - 1
+        kind = achievements.ACT_GROUP_ATK_TIMES
+    achievements.notify(world, uid, kind, 1)
     _save(world, row)
     return True
 
 
 # -- robots -----------------------------------------------------------------------------------------------------------
 def _vassals(world: World, uid: int) -> set[int]:
-    """``EnVassal::getArrVsl``: vassals are not ported."""
-    return set()
+    """``EnVassal::getArrVsl``"""
+    from . import vassal
+
+    return set(vassal.vassals_of(world, uid))
 
 
 def _check_invites(world: World, uid: int, uids: list[int]) -> bool:
@@ -179,8 +192,7 @@ def _filter_invites(world: World, uid: int, invites: dict[int, dict[str, Any]]) 
         if not all(k in entry for k in ("uid", "utid", "uname")):
             continue
         other = int(entry["uid"])
-        # Fight force (``getFightForce``, the client only shows it) is not ported: 0.
-        result[key] = {**entry, "level": user.master_level(world, other), "fightForce": 0}
+        result[key] = {**entry, "level": user.master_level(world, other), "fightForce": fight_force(world, other)}
     if len(result) > MAX_INVITES:
         return {}
     vassals, best = _vassals(world, uid), set(friend.best_friend_uids(world, uid))
@@ -287,20 +299,28 @@ def _member(world: World, uid: int) -> dict[str, Any]:
 def _fight(world: World, enemy_id: int, team: list[int]) -> dict[str, Any]:
     """``doAttack``"""
     army = _army(world, enemy_id)
-    if not copy._int(army["least_join_num"]) <= len(team) <= copy._int(army["max_join_num"]):
-        raise RpcError("fake", f"group army {enemy_id} needs {army['least_join_num']} to {army['max_join_num']}")
+    # 🧪 No least_join_num: a team of one may fight (the user asked for it; nobody else plays here).
+    if not 1 <= len(team) <= copy._int(army["max_join_num"]):
+        raise RpcError("fake", f"group army {enemy_id} takes 1 to {army['max_join_num']}")
     leader = user.get_fields(world, team[0], ["uname"])
+    enemies = [copy._int(t) for t in copy._values(army["monster_list_ids"])]
+    members = [_member(world, member) for member in team]
+    for member in members:
+        # 🧪 No win limit for the players: a member fights on until beaten, so one player may face every enemy team
+        # (the original sent a member off after max_win_times wins in a row; the enemy teams keep that limit).
+        member["maxWin"] = len(enemies)
+    max_win = copy._int(army["max_win_times"])
     side1 = {"name": f"{leader['uname']}{TEAM_SUFFIX}", "level": user.master_level(world, team[0]),
-             "members": [_member(world, member) for member in team]}
+             "members": members}
     teams = world.table("TEAM")
     side2 = {"name": army["name"], "level": copy._int(army["lv"]), "members": [
         {"name": teams[copy._int(t)]["display_name"], "level": copy._int(teams[copy._int(t)]["display_lv"]),
          "isPlayer": False, "flag": 0, "formation": copy._int(teams[copy._int(t)]["fid"]), "uid": copy._int(t),
          "arrHero": creature.formation_info(creature.boss_formation(world.store, copy._int(t)))}
-        for t in copy._values(army["monster_list_ids"])]}
+        for t in enemies]}
     extra = {"arrEndCondition": 0, "mainBgid": BACK_GROUND, "subBgid": BACK_GROUND, "mainMusicId": MUSIC_ID,
              "subMusicId": MUSIC_ID, "mainType": TYPE_GUILD_SINGLE, "subType": TYPE_TEAM}
-    return battle.do_multi_hero(world, MAX_ARENA_COUNT, copy._int(army["max_win_times"]), side1, side2, extra)
+    return battle.do_multi_hero(world, MAX_ARENA_COUNT, max_win, side1, side2, extra)
 
 
 def _experience_addition(world: World, enemy_id: int, now: datetime | None = None) -> float:
@@ -332,7 +352,7 @@ def _check_prizes(session: Session, copies: copy.Copies, copy_id: int, enemy_id:
 
 def _drop(world: World, uid: int, army: dict[str, Any]) -> dict[str, Any] | None:
     """``__dropOneManItem``: the army's drop tables into the bag (the temporary bag when full; lost when that is
-    full too). The chat announcement is not ported."""
+    full too). rpcfw announced none."""
     drop_ids = copy._values(army["drop_ids"])
     if not drop_ids or drop_ids[0] in ("", 0, None):
         return None
@@ -421,6 +441,9 @@ def _start(session: Session, team_list: Any, enemy_id: Any) -> Any:
     if won:
         task.notify_beat_army(world, uid, enemy_id, "S")
         daytask.notify(world, uid, daytask.BEAT_SUCCESS)
+        from . import festival
+
+        festival.add_point(world, uid, festival.COPY_TEAM)
     return {"client": result["client"], "server": {"result": won, "brid": server["brid"]}, "reward": reward}
 
 
@@ -435,18 +458,140 @@ def start_common_group_battle_auto_attack(session: Session, team_list: Any, enem
 
 
 # -- what the team window asks for besides robots ----------------------------------------------------------------------
+SESSION_TEAM = "team.mine"
+SESSION_ROOM = "team.room"
+PUSH_TEAM_UPDATE, PUSH_BATTLE_RESULT, PUSH_BLOOD = "team.update", "team.reBattleResult", "re.copy.getCurrentBloodbag"
+#: ``TeamProxy``'s ``team.update`` kinds
+UPDATE_CREATE, UPDATE_JOIN, UPDATE_QUIT, UPDATE_DISMISS, UPDATE_ADJUST, UPDATE_SET_AUTO_START = 1, 2, 3, 4, 5, 6
+
+
+def _push(session: Session, name: str, payload: Any) -> None:
+    session.values.setdefault("push.pending", []).append((name, payload))
+
+
+def _team_info(session: Session, team: dict[str, Any]) -> dict[str, Any]:
+    """A team as ``TeamProxy.create`` reads it."""
+    world, uid = session.world, _uid(session)
+    fields = user.get_fields(world, uid, ["uname", "utid", "group_id"])
+    login = guild.login_info(world, uid)
+    return {"teamId": uid, "autoStart": team["autoStart"], "limitType": team["limitType"],
+            "guildName": login.get("guildName", ""), "guildId": int(login.get("guildId") or 0),
+            "groupId": int(fields["group_id"]),
+            "members": [{"uid": uid, "uname": fields["uname"], "level": user.master_level(world, uid),
+                         "utid": int(fields["utid"]), "fightForce": fight_force(world, uid)}]}
+
+
 @rpc("team.enter")
 def team_enter(session: Session, room_id: Any = 0) -> list[Any]:
-    """The live lobby's team list (lcserver): nobody else plays here, so it is always empty."""
-    return []
+    """The room of an army: its teams (only the player's own one here)."""
+    room = int(room_id or 0)
+    session.values[SESSION_ROOM] = room
+    team = session.values.get(SESSION_TEAM)
+    return [_team_info(session, team)] if team and team["room"] == room else []
 
 
 @rpc("team.leave")
 def team_leave(session: Session) -> str:
+    """Closing the window leaves the room; the team is kept (lcserver kept it until dismissed)."""
+    session.values.pop(SESSION_ROOM, None)
+    return "ok"
+
+
+@rpc("copy.createTeam")
+def create_team(session: Session, enemy_id: Any, auto_start: Any = False, join_limit: Any = 0) -> str:
+    """``CommonGroupBattle::createTeam``: the attack checks, then a team led by the player in the army's room."""
+    world, uid = session.world, _uid(session)
+    enemy_id = copy._positive(enemy_id)
+    if session.values.get(SESSION_TEAM):
+        return "err"  # 🧪 already leading a team
+    try:
+        with world.database.transaction():
+            checked = _before_attack(world, uid, enemy_id)
+            if checked != "ok":
+                raise _Refused(checked)
+    except _Refused as refused:
+        return str(refused)
+    team = {"room": enemy_id, "autoStart": bool(auto_start), "limitType": int(join_limit or 0)}
+    session.values[SESSION_TEAM] = team
+    _push(session, PUSH_BLOOD, [int(user.get_fields(world, uid, ["blood_package"])["blood_package"])])
+    return "ok"
+
+
+@rpc("copy.joinTeam")
+def join_team(session: Session, enemy_id: Any, team_id: Any) -> str:
+    """No other team exists to join."""
+    _uid(session)
+    return "err"
+
+
+def _own_team(session: Session) -> dict[str, Any]:
+    team = session.values.get(SESSION_TEAM)
+    if not team:
+        raise RpcError("fake", "not leading a team")
+    return dict(team)
+
+
+@rpc("team.dismiss")
+def team_dismiss(session: Session) -> str:
+    _own_team(session)
+    session.values.pop(SESSION_TEAM, None)
+    return "ok"
+
+
+@rpc("team.quit")
+def team_quit(session: Session) -> str:
+    """The leader quitting breaks the team up (it has nobody else)."""
+    session.values.pop(SESSION_TEAM, None)
+    return "ok"
+
+
+@rpc("team.kick")
+def team_kick(session: Session, uid: Any) -> str:
+    _own_team(session)
+    return "err"  # nobody else in the team
+
+
+@rpc("team.adjust")
+def team_adjust(session: Session, source: Any, target: Any) -> str:
+    _own_team(session)
+    return "ok"
+
+
+@rpc("team.setAutoStart")
+def team_set_auto_start(session: Session, auto_start: Any) -> str:
+    team = _own_team(session)
+    team["autoStart"] = bool(auto_start)
+    session.values[SESSION_TEAM] = team
+    return "ok"
+
+
+@rpc("team.start")
+def team_start(session: Session) -> str:
+    """lcserver started the team's fight (``copy.startAttack``) and pushed the result to every member."""
+    team = _own_team(session)
+    if team.get("kind") == "abysscopy":
+        from . import abysscopy
+
+        session.values.pop(SESSION_TEAM, None)
+        return abysscopy.team_start(session, team)
+    uid = _uid(session)
+    army = _army(session.world, team["room"])
+    # 🧪 The empty places are filled with the robots of the invite settings (nobody else can join here).
+    members = [uid] + [int(e["uid"]) for e in _get_invites(session).values() if int(e["uid"]) != uid]
+    members = members[:copy._int(army["max_join_num"])]
+    result = _start(session, members, team["room"])
+    session.values.pop(SESSION_TEAM, None)
+    _push(session, PUSH_BATTLE_RESULT, result if result is not None else "err")
     return "ok"
 
 
 @rpc("vassal.getVassalUserInfo")
 def get_vassal_user_info(session: Session) -> dict[int, Any]:
-    """Vassals are not ported: none."""
-    return {}
+    """``VassalLogic::getVslUserInfo``: uid, name, level and utid of the character's vassals (the team battle's
+    invite choices)."""
+    from . import vassal
+
+    assert session.uid is not None
+    ids = list(vassal.vassals_of(session.world, session.uid))
+    return {uid: {k: info[k] for k in ("uid", "uname", "level", "utid")}
+            for uid, info in friend._users(session.world, ids).items()}

@@ -51,3 +51,19 @@ async def test_client_error_is_logged_once(world: World, caplog: Any) -> None:
     for _ in range(3):
         assert await call(s, "debug.clientError", "TypeError: Error #1009\n\tat x()") is None
     assert sum("Error #1009" in r.getMessage() for r in caplog.records) == 1
+
+
+async def test_online_notice(world: World) -> None:
+    import asyncio
+
+    from test_gameplay import _pushes
+
+    from pirate_king_server.modules import friend, user
+
+    a = await _character(world, 7791, name="Lister")
+    b = await _character(world, 7792, name="Listed")
+    friend._store(world, a.uid or 0, b.uid or 0, friend.FRIEND)
+    sent = _pushes(a)
+    friend.notify(b, user.Status.OFFLINE)
+    await asyncio.sleep(0)
+    assert (friend.PUSH_NOTIFY, [b.uid, user.Status.OFFLINE]) in sent

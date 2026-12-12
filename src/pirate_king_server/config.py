@@ -32,6 +32,9 @@ class Settings:
     #: Put the 2013 monster and hero stats back over the 2022 ``CREATURES`` (``content/legacy_stats``). Off: the
     #: 2022 values are used, as the user chose.
     legacy_stats: bool = False
+    #: 🧪 Monsters' base hp from 2013 where the 2022 data raised it (Wapol: 50,005,770 -> 5,770), everything else
+    #: 2022 (``legacy_stats.apply_monster_hp``; the user's request). ``PK_LEGACY_MONSTER_HP=0`` turns it off.
+    legacy_monster_hp: bool = True
 
     @property
     def rpcfw(self) -> Path:
@@ -59,4 +62,5 @@ class Settings:
             client=Path(os.environ.get("PK_CLIENT", str(default.client))),
             database=Path(os.environ.get("PK_DB", str(default.database))),
             legacy_stats=os.environ.get("PK_LEGACY_STATS", "") == "1",
+            legacy_monster_hp=os.environ.get("PK_LEGACY_MONSTER_HP", "1") != "0",
         )

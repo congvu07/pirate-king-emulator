@@ -8,7 +8,7 @@ sold at once and gems below that quality become gem experience. Opening spots 3 
 the fourth spot rolls a better table (220011). VIPs may explore quickly (repeat until a belly budget is spent) and
 open a closed spot for gold.
 
-Not ported: the activity count (``EnActive``), the chat notice of finds.
+Explores count for activity points; each find is announced (``MSG_EXPLORE_ITEM``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import bag, city, daytask, gem_matrix, item, switch, task, trade, user
+from . import active, bag, city, daytask, gem_matrix, item, switch, task, trade, user
 
 TABLE = "t_explore"
 #: ``SwitchDef::EXPLORE``; ``TaskOperateType::EXPLORE``
@@ -82,6 +82,11 @@ class Site:
         self.world.database.update(TABLE, {"explore_time": self.explore_time, "integral": self.integral,
                                            "va_explore": {"pos": self.pos, "items": self.items}},
                                    [("uid", "=", self.uid), ("exploreId", "=", self.id)])
+        if len(self.items) > self.first_new:  # ExploreObj::save: each new find is announced (red / purple)
+            from . import chat_template
+
+            for item_id in self.new_items():
+                chat_template.items_gained(self.world, self.uid, [item_id], chat_template.MSG_EXPLORE_ITEM)
 
     def new_items(self) -> list[int]:
         return self.items[self.first_new:]
@@ -171,6 +176,7 @@ def explore_pos(session: Session, explore_id: Any, sn_pos: Any, retain_quality: 
     user.add_resource(world, uid, "gem_exp", gem_exp)
     site.save()
     task.notify_operate(world, uid, OPERATE_EXPLORE)
+    active.add_times(world, uid, active.EXPLORE)
     daytask.notify(world, uid, daytask.TREASURE)
     new = site.new_items()
     return {"trash_belly": belly, "gem_exp": gem_exp, "item_tpl_id": gem_tpl,
@@ -209,6 +215,7 @@ def quick_explore(session: Session, explore_id: Any, total_belly: Any, retain_qu
     user.add_resource(world, uid, "gem_exp", result["gem_exp"])
     site.save()
     task.notify_operate(world, uid, OPERATE_EXPLORE)
+    active.add_times(world, uid, active.EXPLORE)
     daytask.notify(world, uid, daytask.TREASURE, 10)
     infos = item.infos(world, site.new_items())
     return {**result, "items": list(infos.values()), "pos": site.pos, "ret": "ok"}

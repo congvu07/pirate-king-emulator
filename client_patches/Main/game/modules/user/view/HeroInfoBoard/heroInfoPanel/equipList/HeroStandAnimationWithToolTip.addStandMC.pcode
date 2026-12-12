@@ -1,0 +1,178 @@
+; Pirate King emulator client patch: in the crew window (Dong doi), shrink a hero's standing animation that is
+; wider than 150 or taller than 194 px to fit between the gear slots (the original never scaled it), keep its
+; feet at (60, 200), and clip it to that space with an invisible frame so effects that grow mid-animation
+; stay inside the panel.
+method
+name null
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 6
+localcount 4
+initscopedepth 10
+maxscopedepth 11
+code
+getlocal0
+pushscope
+pushnull
+coerce QName(PackageNamespace(""),"Class")
+setlocal1
+getlex QName(PackageNamespace("mmo"),"Core")
+getproperty QName(PackageNamespace(""),"dataLib")
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_standURL")
+callproperty QName(PackageNamespace(""),"chkData"), 1
+iffalse ofs0101
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_isAttackBoolean")
+iffalse ofs0040
+findpropstrict QName(PackageNamespace("flash.utils"),"getDefinitionByName")
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_standName")
+callproperty QName(PackageNamespace(""),"getAttackActionName"), 1
+callproperty QName(PackageNamespace("flash.utils"),"getDefinitionByName"), 1
+getlex QName(PackageNamespace(""),"Class")
+astypelate
+coerce QName(PackageNamespace(""),"Class")
+setlocal1
+jump ofs0082
+ofs0040:
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_isRageSkillBoolean")
+iffalse ofs0067
+findpropstrict QName(PackageNamespace("flash.utils"),"getDefinitionByName")
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_standName")
+callproperty QName(PackageNamespace(""),"getRageAttackActionName"), 1
+callproperty QName(PackageNamespace("flash.utils"),"getDefinitionByName"), 1
+getlex QName(PackageNamespace(""),"Class")
+astypelate
+coerce QName(PackageNamespace(""),"Class")
+setlocal1
+jump ofs0082
+ofs0067:
+findpropstrict QName(PackageNamespace("flash.utils"),"getDefinitionByName")
+getlex QName(PackageNamespace("game.data.group"),"HeroDataUtil")
+getlocal0
+getproperty QName(PrivateNamespace(null,"865"),"_standName")
+callproperty QName(PackageNamespace(""),"getStandActionName"), 1
+callproperty QName(PackageNamespace("flash.utils"),"getDefinitionByName"), 1
+getlex QName(PackageNamespace(""),"Class")
+astypelate
+coerce QName(PackageNamespace(""),"Class")
+setlocal1
+ofs0082:
+getlocal0
+pushfalse
+initproperty QName(PrivateNamespace(null,"865"),"_isAttackBoolean")
+getlocal0
+pushfalse
+initproperty QName(PrivateNamespace(null,"865"),"_isRageSkillBoolean")
+getlocal0
+callpropvoid QName(PrivateNamespace(null,"865"),"removeMC"), 0
+getlocal0
+getlocal1
+construct 0
+setproperty QName(PackageNamespace(""),"standMC")
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+pushbyte 60
+setproperty QName(PackageNamespace(""),"x")
+getlex QName(PackageNamespace(""),"Math")
+pushbyte 1
+pushshort 150
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+getproperty QName(PackageNamespace(""),"width")
+divide
+pushshort 194
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+getproperty QName(PackageNamespace(""),"height")
+divide
+callproperty QName(PackageNamespace(""),"min"), 3
+convert_d
+setlocal2
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+getlocal2
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+getlocal2
+setproperty QName(PackageNamespace(""),"scaleY")
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+pushshort 200
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+pushstring "pkStandFrame"
+callproperty QName(PackageNamespace(""),"getChildByName"), 1
+coerce QName(PackageNamespace("flash.display"),"DisplayObject")
+setlocal3
+getlocal3
+iftrue pkHaveFrame
+findpropstrict QName(PackageNamespace("flash.display"),"Shape")
+constructprop QName(PackageNamespace("flash.display"),"Shape"), 0
+coerce QName(PackageNamespace("flash.display"),"DisplayObject")
+setlocal3
+getlocal3
+pushstring "pkStandFrame"
+setproperty QName(PackageNamespace(""),"name")
+getlocal3
+getproperty QName(PackageNamespace(""),"graphics")
+pushbyte 0
+pushbyte 0
+callpropvoid QName(PackageNamespace(""),"beginFill"), 2
+getlocal3
+getproperty QName(PackageNamespace(""),"graphics")
+pushbyte -15
+pushbyte 6
+pushshort 150
+pushshort 207
+callpropvoid QName(PackageNamespace(""),"drawRect"), 4
+getlocal3
+getproperty QName(PackageNamespace(""),"graphics")
+callpropvoid QName(PackageNamespace(""),"endFill"), 0
+getlocal0
+getlocal3
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+pkHaveFrame:
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+getlocal3
+setproperty QName(PackageNamespace(""),"mask")
+getlocal0
+getproperty QName(PackageNamespace(""),"roleManlyMC")
+convert_b
+dup
+iffalse ofs00da
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"roleManlyMC")
+getproperty QName(PackageNamespace(""),"parent")
+convert_b
+ofs00da:
+iffalse ofs00f8
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+pushbyte 1
+callpropvoid QName(PackageNamespace(""),"addChildAt"), 2
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"roleManlyMC")
+pushbyte 2
+callpropvoid QName(PackageNamespace(""),"addChildAt"), 2
+jump ofs0101
+ofs00f8:
+getlocal0
+getlocal0
+getproperty QName(PackageNamespace(""),"standMC")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+ofs0101:
+returnvoid
+end ; code
+end ; body
+end ; method

@@ -1,0 +1,36 @@
+; Pirate King emulator client patch: the event bar's toggle (see showButtons): main events only.
+method
+name null
+param QName(PackageNamespace("flash.events"),"MouseEvent")
+returns QName(PackageNamespace(""),"void")
+
+body
+maxstack 5
+localcount 4
+initscopedepth 10
+maxscopedepth 11
+
+code
+getlocal0
+pushscope
+getlocal0
+pushfalse
+setproperty QName(PrivateNamespace(null,"594"),"isShow")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showArrBtn")
+iffalse pkend
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showArrBtn")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showArrBtn")
+getproperty QName(PackageNamespace(""),"pkFx")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showArrBtn")
+getproperty QName(PackageNamespace(""),"pkW")
+callpropvoid QName(PackageNamespace(""),"showButtons"), 3
+pkend:
+returnvoid
+end ; code
+end ; body
+end ; method

@@ -4,7 +4,8 @@ Once switch 12 is open the character has a research record. Technologies (``TECH
 opens or the main character levels up (each has an ``open_lv``); each level costs experience (``ST_LV``, by the
 technology's ``cost_id``) and needs a research-room level, and puts its ``time`` on the research cooldown. While the
 cooldown is running nothing can be researched; with credit mode (bought once for ``VIP.st_cd_gold``) research may
-go on until the cooldown reaches 4 hours. One gold per started 5 minutes clears it. Researched levels add
+go on until the cooldown reaches 24 hours (🧪 4 in rpcfw), and it never goes past 24 hours (🧪, asked for, as the
+ship's building queues). One gold per started 5 minutes clears it. Researched levels add
 ``level × attrLv`` to every hero's attribute ``attrID`` in battle (``battle/bonuses.science``), and technology 10001
 sets which ship skills may be equipped.
 """
@@ -25,7 +26,9 @@ FIELDS = ["uid", "cd_time", "cd_status", "open_credit_mode", "va_st_info"]
 SWITCH_RESEARCH, OPERATE_UPGRADE_SCI = 12, 9
 #: ``SailboatConf``
 BUILDING_FREE, BUILDING_BUSY = "F", "B"
-BUILDING_MAX_TIME, ST_COIN_TIME = 14400, 300
+#: 🧪 rpcfw: 14400 (credit mode closed research at 4 hours ahead). Asked for: 24 hours, which is also the cap.
+BUILDING_MAX_TIME, ST_COIN_TIME = 86400, 300
+CD_CAP = 86400
 #: ``SailboatDef::SCI_TECH_ID``
 SCI_TECH_ROOM = 6
 
@@ -70,6 +73,7 @@ def tech_level(world: World, uid: int, tech_id: int) -> int | None:
 
 def _cd(row: dict[str, Any], now: int) -> dict[str, Any]:
     """``MySciTech::getCdEndTime``: frees the room when the cooldown has run out."""
+    row["cd_time"] = min(int(row["cd_time"]), now + CD_CAP)  # stored longer waits too (🧪 cap)
     if int(row["cd_time"]) <= now and row["cd_status"] != BUILDING_FREE:
         row.update(cd_status=BUILDING_FREE, cd_time=now)
     return {"cd_time": int(row["cd_time"]), "credit": int(row["open_credit_mode"]), "cd_status": row["cd_status"]}
@@ -139,7 +143,7 @@ def plus_sci_tech_lv(session: Session, st_id: Any) -> str | dict[str, Any]:
     row["st_id_lv"][tech_id]["lv"] += 1
     # MySciTech::addCdTime
     freeze = now + (BUILDING_MAX_TIME if int(row["open_credit_mode"]) == 1 else 0)
-    row["cd_time"] = max(int(row["cd_time"]), now) + int(cost["time"])
+    row["cd_time"] = min(max(int(row["cd_time"]), now) + int(cost["time"]), now + CD_CAP)
     if row["cd_time"] >= freeze:
         row["cd_status"] = BUILDING_BUSY
     save(world, row)

@@ -163,7 +163,9 @@ def plus_formation_lv(session: Session, fid: Any) -> int | str:
     world.database.update(TABLE, {"level": level}, [("uid", "=", uid), ("fid", "=", fid)])
     task.notify_operate(world, uid, task.OPERATE_FORMATION_LV)
     user.add_resource(world, uid, "experience_num", -int(cost["experience"]))
-    # Not ported: the achievement for formation levels.
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.FORMATION_LEVEL, level)
     return level
 
 

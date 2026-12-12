@@ -6,10 +6,10 @@ room level × 0.5 % + port bonus %) × festival bonus``. With some luck (10 % pl
 the main character's level) it also brings gold, and 40 % of the time a question is met at sea; its answer gives
 belly, gold, sails, experience, prestige or blood. Sailing for gold costs gold by the day's count (VIP limit).
 
-The harbour's voyage bonuses apply (none before the first move to another town). Not ported (their modules are
-not): the guild's share of the belly (``GuildLogic::exploreAddBelly``; a character in a guild gets
-``guildBelly`` 0 as in rpcfw, but the guild is not credited), the kitchen's cook times from an answer, daily
-quests, activity points, achievements.
+The harbour's voyage bonuses apply (none before the first move to another town). A sail sometimes gives the
+character's guild the same belly for its tech (``GuildLogic::exploreAddBelly``; ``guildBelly`` is 0 either way, as
+in rpcfw); answers can add cooks (``EnKitchen::subCookTimes``); sails count for daily quests, activity, festival
+points and achievements.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 from ..rpc import RpcError, Session, rpc
 from ..util import days_between, is_same_day
 from ..world import World
-from . import sailboat, switch, task, user
+from . import active, sailboat, switch, task, user
 
 TABLE = "t_captain"
 FIELDS = ["uid", "sail_times", "sail_date", "cd_time", "fatigue", "gold_sail_times", "gold_sail_date",
@@ -153,13 +153,23 @@ def _sail(world: World, uid: int, row: dict[str, Any]) -> tuple[int, int, int | 
 
     belly = sail_belly(world, level(sailboat.CAPTAIN_ROOM), sum(level(c) for c in SAILOR_ROOMS),
                        level(sailboat.TRADE_ROOM), port.port_of(world, uid))
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.SAIL_BELLY, belly)
     guild_belly = None
-    if random.randint(0, PERCENT) < int(world.table("CAPTAIN_ROOM")["sail_guild_sc_wight"]):
-        guild_belly = 0  # rpcfw answered 0 whether or not a guild got its share (not ported)
+    if random.randint(0, PERCENT) < int(world.table("CAPTAIN_ROOM")["sail_guild_sc_wight"]):  # giveGuildBelly
+        from . import guild
+
+        guild.explore_add_belly(world, uid, belly)  # the guild's tech gets as much as the sail paid
+        guild_belly = 0  # rpcfw answered 0 whether or not there was a guild
     task.notify_operate(world, uid, OPERATE_SAIL)
     from . import daytask
 
     daytask.notify(world, uid, daytask.SAIL)
+    active.add_times(world, uid, active.SAIL)
+    from . import festival
+
+    festival.add_point(world, uid, festival.SAIL)
     return gold, belly, guild_belly, question
 
 
@@ -260,7 +270,10 @@ def answer(session: Session, question_id: Any, choose_id: Any, index: Any) -> st
         row["sail_times"] = min(int(row["sail_times"]) + value, int(world.table("CAPTAIN_ROOM")["sail_times_max"]))
     elif kind == PAY_BLOOD:
         user.add_blood_package(world, uid, value)
-    # PAY_COOK_TIMES: the kitchen is not ported.
+    elif kind == PAY_COOK_TIMES:
+        from . import kitchen
+
+        kitchen.add_cook_times(world, uid, value)
     del ids[slot]
     save(world, row)
     return "ok"

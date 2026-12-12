@@ -9,7 +9,7 @@ are bought). Collecting (``fetchExp``) adds it and starts a new period.
 * A level-up of the main character while training banks the experience so far at the old level
   (``EnPractice::changePracticeEfficiency``).
 
-Not ported: the festival multiplier (no festivals run) and the achievement notice.
+A running festival multiplies the experience (``festival_practice``).
 """
 
 from __future__ import annotations
@@ -71,14 +71,18 @@ def left_seconds(row: dict[str, Any], now: int | None = None) -> int | None:
     return length - (now - int(row["start_time"]))
 
 
-def calculate_exp(row: dict[str, Any], now: int | None = None) -> int:
-    """``calculateExp``: experience since the last level change, up to the end of the period."""
+def calculate_exp(world: World, row: dict[str, Any], now: int | None = None) -> int:
+    """``calculateExp``: experience since the last level change, up to the end of the period (times the festival's
+    ``festival_practice``)."""
     if int(row["start_time"]) == 0:
         return 0
     now = int(time.time()) if now is None else now
     end = min(now, int(row["start_time"]) + _period(row) - int(row["total_acc_times"]) * ACC_TIME)
     seconds = abs(end - int(row["lv_change_time"]))
-    return int(seconds * MINUTE_EXP * int(row["lv"]) / MINUTE_TIME)
+    from .copy import _festival_override
+
+    exp = int(seconds * MINUTE_EXP * int(row["lv"]) / MINUTE_TIME)
+    return int(exp * _festival_override(world, "festival_practice"))
 
 
 def _today_acc_times(row: dict[str, Any]) -> int:
@@ -101,7 +105,7 @@ def on_master_level(world: World, uid: int, level: int) -> None:
     row = load(world, uid)
     if left_seconds(row) is None:
         return
-    row["exp"] = int(row["exp"]) + calculate_exp(row)
+    row["exp"] = int(row["exp"]) + calculate_exp(world, row)
     row["lv"] = level
     row["lv_change_time"] = int(time.time())
     save(world, row)
@@ -118,18 +122,21 @@ def last_seconds(world: World, uid: int) -> int:
 def get_user_practice_info(session: Session) -> dict[str, Any]:
     row = info(session.world, _uid(session))
     save(session.world, row)
-    return {**row, "totalExp": calculate_exp(row) + int(row["exp"])}
+    return {**row, "totalExp": calculate_exp(session.world, row) + int(row["exp"])}
 
 
 def _fetch(world: World, uid: int) -> dict[str, int]:
     row = info(world, uid)
-    exp = int(row["exp"]) + calculate_exp(row)
+    exp = int(row["exp"]) + calculate_exp(world, row)
     now = int(time.time())
     row.update(exp=0, lv=user.master_level(world, uid), lv_change_time=now, start_time=now, total_acc_times=0)
     save(world, row)
     if exp > 0:
         master = hero.master_row(world, uid)
         hero.add_exp(world, master, exp, int(master["level"]))
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.PRACTICE_TOTAL_EXP, exp)
     master = hero.master_row(world, uid)
     return {"exp": int(master["exp"]), "lv": int(master["level"])}
 

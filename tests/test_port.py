@@ -7,7 +7,7 @@ import time
 from test_gameplay import _character
 from test_user import call, pytestmark  # noqa: F401
 
-from pirate_king_server.modules import captain, port
+from pirate_king_server.modules import captain, harbor_bots, port
 from pirate_king_server.world import World
 
 
@@ -23,7 +23,9 @@ async def test_berths(world: World) -> None:
     port.move_into_port(world, b.uid, 8)
     info = await call(b, "port.selfBerthInfo")
     assert info["page_count"] == 1 and info["page_id"] == 1
-    assert [s["uname"] for s in info["data"].values()] == ["Usopp", "Nami"]
+    # The players first, then the harbour bots moored when the berths were looked at (``harbor_bots``).
+    names = [s["uname"] for s in info["data"].values()]
+    assert names[:2] == ["Usopp", "Nami"] and len(names) == 2 + harbor_bots.BOTS_PER_PORT
     assert info["data"][1]["boat_type"] == 1 and info["data"][2]["place_id"] == 2
 
     # Moving within the town: only to a neutral harbour or the camp's own, once every 6 hours.

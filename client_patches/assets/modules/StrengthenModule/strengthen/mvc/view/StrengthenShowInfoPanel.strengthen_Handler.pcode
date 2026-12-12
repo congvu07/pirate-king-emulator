@@ -1,0 +1,52 @@
+; Pirate King emulator client patch: the upgrade panel's click handler (StrengthenShowInfoPanel.strengthen_Handler).
+; A click on the added "Max" button (pkMaxReinforce, see the constructor patch) sends -1 as the gold: the server's
+; upgrade-to-max marker (forge.SPECIAL_TO_MAX). The upgrade button works as in the original.
+method
+name null
+param QName(PackageNamespace("flash.events"),"MouseEvent")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 6
+localcount 3
+initscopedepth 10
+maxscopedepth 11
+code
+getlocal0
+pushscope
+pushbyte 0
+setlocal2
+getlocal0
+getproperty QName(PrivateNamespace(null,"4"),"infoMC")
+getproperty QName(PackageNamespace(""),"btn_select")
+getproperty QName(PackageNamespace(""),"isCheck")
+iffalse ofs001c
+getlocal0
+getproperty QName(PrivateNamespace(null,"4"),"costGold")
+convert_i
+setlocal2
+jump ofs001f
+ofs001c:
+pushbyte 0
+setlocal2
+ofs001f:
+getlocal1
+getproperty QName(PackageNamespace(""),"currentTarget")
+getproperty QName(PackageNamespace(""),"name")
+pushstring "pkMaxReinforce"
+ifne ofs9001
+pushbyte -1
+setlocal2
+ofs9001:
+findpropstrict QName(PackageNamespace(""),"dispatchEvent")
+findpropstrict QName(PackageNamespace("flash.events"),"DataEvent")
+getlex QName(PackageNamespace(""),"EQUIP_STRENGTHEN")
+pushfalse
+pushfalse
+getlocal2
+callproperty QName(Namespace("http://adobe.com/AS3/2006/builtin"),"toString"), 0
+constructprop QName(PackageNamespace("flash.events"),"DataEvent"), 4
+callpropvoid QName(PackageNamespace(""),"dispatchEvent"), 1
+returnvoid
+end ; code
+end ; body
+end ; method

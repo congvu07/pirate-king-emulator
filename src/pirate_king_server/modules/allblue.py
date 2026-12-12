@@ -26,11 +26,18 @@ Fish farm (switch 41 or 43, ``SwitchDef::FISH``)
   client's counters stayed behind until the next refresh).
 * ``getAllBlueInfo`` also sends ``points`` (the client reads ``points``, the original sent ``point``).
 
-The friends' ponds: friends here never farm, so stealing and blessing always answer "no fish"; the stealing and
-blessing themselves (``modifyStealFishInfoByOther`` / ``modifyWishFishInfoByOther``) are not ported. Not ported
-either: vassals' ponds (vassals are not ported: none), the market, the "fish.subordinateBreed" push, the gathering
-achievement statistics. The All Blue levels, donations and fishing game were unfinished in the original, which
-answered them with fixed values; so does this port.
+Friends' and vassals' ponds
+  5 thefts and 5 blessings a day. A theft takes a tenth of the harvest (rounded up) from a ripe pond, at most twice
+  a pond and once per thief; a vassal's pond can be robbed while growing, and the vassal is then paid
+  ``rand_steal_compention`` × level belly. A blessing (twice a pond, once per blesser) makes a growing fish ripen 30
+  minutes sooner and pays the blesser 200 × level belly. Results come as pushes (``fish.steal`` / ``fish.add``,
+  ``fish.will`` / ``fish.willFriend``) and mails (templates 1501-1506). A master is told when a vassal breeds
+  (``fish.subordinateBreed``).
+* 🧪 Harbour bots farm (``stock_bot_ponds``): their ponds hold fish, ripe or growing, restocked when empty or robbed
+  out, so a solo player can steal and bless at bots befriended or conquered (bots get no mails).
+
+Not ported: the gold spending statistics (``Statistics::gold``, logging only). The All Blue levels, donations and
+fishing game were unfinished in the original, which answered them with fixed values; so does this port.
 """
 
 from __future__ import annotations
@@ -42,10 +49,11 @@ from typing import Any
 
 from ..battle import creature
 from ..battle.hero import user_formation
+from ..protocol.amf3 import PhpArray
 from ..rpc import RpcError, Session, rpc
 from ..util import days_between, is_same_day
 from ..world import World
-from . import bag, battle, copy, elves, friend, item, port, switch, task, user
+from . import bag, battle, city, copy, elves, friend, harbor_bots, item, mail, port, switch, task, user, vassal
 
 TABLE = "t_allblue"
 #: ``AllBlueConf``
@@ -416,7 +424,13 @@ def _fish_info(world: World, uid: int) -> dict[str, Any]:
             "tftimes": max(0, _int(conf["allblue_farmfish_dailythiefcount"]) - row["farmfish_tftimes"]),
             "wftimes": max(0, _int(conf["allblue_farmfish_dailywishcount"]) - row["farmfish_wftimes"]),
             "wfdtimes": max(0, _int(conf["allblue_farmfish_queuewishcount"]) * len(queues) - row["farmfish_wdftimes"]),
-            "fishqueue": _with_counts(world, queues)}
+            "fishqueue": _ponds(_with_counts(world, queues))}
+
+
+def _ponds(queues: dict[int, dict[str, Any]]) -> PhpArray:
+    """The ponds as an AMF array: the client reads ``fishqueue`` as an ``Array`` (``MyFishProxy.setOrderListData``
+    loops over its ``length``), and as an object it showed no pond, so no fish could be bred."""
+    return PhpArray(sorted(queues.items()))
 
 
 @rpc("allblue.farmFishInfo")
@@ -632,17 +646,21 @@ def farm_fish(session: Session, queue_id: Any) -> Any:
     row["farmfish_time"] = now
     row["farmfish_times"] = max(0, row["farmfish_times"] - 1)
     save(world, row)
-    return {"ret": "ok", "fishqueue": _with_counts(world, row["va_farmfish_queueInfo"])}
+    master = vassal.master_row(world, uid)  # tell the master a vassal's fish is growing
+    if master and (switch.is_open(world, master["master_id"], switch.ALLBLUE) or
+                   switch.is_open(world, master["master_id"], SWITCH_FISH)):
+        _push(session, master["master_id"], PUSH_VASSAL_BREED, {"isfarm": True})
+    return {"ret": "ok", "fishqueue": _ponds(_with_counts(world, row["va_farmfish_queueInfo"]))}
 
 
 # -- friends' ponds ---------------------------------------------------------------------------------------------------
-def _can_steal(world: World, uid: int, queue: dict[str, Any], vassal: bool = False) -> str:
+def _can_steal(world: World, uid: int, queue: dict[str, Any], is_vassal: bool = False) -> str:
     """``isThief``"""
     if not queue["fishid"]:
         return "noFish"
     if queue["isboot"] == 1:
         return "booting"
-    if not vassal and queue["etime"] > time.time():
+    if not is_vassal and queue["etime"] > time.time():
         return "noRipe"
     if queue["tfcount"] >= _int(_conf(world)["allblue_farmfish_queuethiefcount"]):
         return "fNoTfTimes"
@@ -662,6 +680,8 @@ def _can_bless(world: World, uid: int, queue: dict[str, Any]) -> str:
 
 def _ponds_of(world: World, fuid: int) -> dict[int, dict[str, Any]]:
     """``getFriendInfo``: someone else's ponds (empty ones if they never farmed)."""
+    if harbor_bots.is_bot(world, fuid):
+        stock_bot_ponds(world, fuid)
     row = _select(world, fuid)
     return (row["va_farmfish_queueInfo"] if row and row["va_farmfish_queueInfo"] else init_fish_queue())
 
@@ -680,9 +700,10 @@ def get_friend_list(session: Session, offset: Any, limit: Any) -> dict[str, Any]
     for fuid, info in page["userinfo"].items():
         queues = _update_status(_ponds_of(world, fuid))
         info["htid"] = user.USER_INFO[int(info.pop("utid"))][1]
-        info["isthief"] = int(any(_can_steal(world, uid, q) == "ok" for q in queues.values()))
         info["iswish"] = int(any(_can_bless(world, uid, q) == "ok" for q in queues.values()))
-        info["isconquer"] = 1 if port.port_of(world, fuid) == mine else 2  # 0 (a vassal) never: no vassals
+        is_vassal = _is_my_vassal(world, uid, fuid)
+        info["isthief"] = int(any(_can_steal(world, uid, q, is_vassal) == "ok" for q in queues.values()))
+        info["isconquer"] = 0 if is_vassal else 1 if port.port_of(world, fuid) == mine else 2  # ``isConquer``
     return page
 
 
@@ -703,52 +724,229 @@ def go_friend_fishpond(session: Session, fuid: Any) -> dict[str, Any]:
         return {"ret": "err"}
     row = load(world, uid)
     return {"ret": "ok", "myself": _my_times(world, row),
-            "myfrend": _as_seen_by(uid, _update_status(_ponds_of(world, fuid))), "issubord": False}
+            "myfrend": _ponds(_as_seen_by(uid, _update_status(_ponds_of(world, fuid)))),
+            "issubord": _is_my_vassal(world, uid, fuid)}
 
 
-def _visit(world: World, uid: int, fuid: Any, queue_id: Any, steal: bool) -> dict[str, Any]:
-    """``thiefFish`` / ``wishFish`` up to the change itself, which is not ported (see the module doc)."""
-    _check_enter_fish(world, uid)
-    fuid, queue_id = _int(fuid), _int(queue_id)
-    if fuid == uid or not friend.is_my_friend(world, uid, fuid):
-        return {"ret": "err"}
+#: ``MailTemplateID``
+MAIL_STEAL, MAIL_STOLEN, MAIL_WISH, MAIL_WISHED = 1501, 1502, 1503, 1504
+MAIL_STEAL_VASSAL, MAIL_STOLEN_VASSAL = 1505, 1506
+PUSH_STEAL, PUSH_STOLEN_ADD, PUSH_WISHED, PUSH_WISH = "fish.steal", "fish.add", "fish.will", "fish.willFriend"
+PUSH_VASSAL_BREED = "fish.subordinateBreed"
+
+
+def _is_my_vassal(world: World, uid: int, other: int) -> bool:
+    """``isMyVassal``"""
+    return other in vassal.vassals_of(world, uid)
+
+
+def _push(session: Session, uid: int, name: str, payload: Any) -> None:
+    """``sendMsg``: a push to ``uid`` if online."""
+    target = session if uid == session.uid else session.world.session_of(uid)
+    if target is not None:
+        city._send(session, target, name, payload)
+
+
+def _victim_row(world: World, fuid: int) -> dict[str, Any]:
+    """The pond owner's row (``getUserInfo``), made if missing; a bot's ponds restocked first."""
+    if harbor_bots.is_bot(world, fuid):
+        stock_bot_ponds(world, fuid)
+    return load(world, fuid)
+
+
+def _visit_check(world: World, uid: int, fuid: int, queue_id: int, steal: bool
+                 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, bool]:
+    """``thiefFish`` / ``wishFish`` up to the change: (the refusal, or None; the owner's row; a vassal's)."""
+    if fuid == uid:
+        return {"ret": "err"}, None, False
+    is_vassal = _is_my_vassal(world, uid, fuid)
+    if not friend.is_my_friend(world, uid, fuid) and not is_vassal:
+        return {"ret": "err"}, None, False
     row = load(world, uid)
-    queues = _update_status(_ponds_of(world, fuid))
+    owner = _victim_row(world, fuid)
+    queues = _update_status(owner["va_farmfish_queueInfo"])
     queue = queues.get(queue_id)
     if queue is None:
-        return {"ret": "err"}
+        return {"ret": "err"}, None, False
     times = _my_times(world, row)
     if steal and times["tftimes"] == 0:
-        return {"ret": "noTfTimes", "queueInfo": queues}
+        return {"ret": "noTfTimes", "queueInfo": _ponds(queues)}, None, False
     if not steal and times["wftimes"] == 0:
-        return {"ret": "noWfTimes", "queueInfo": _as_seen_by(uid, queues)}
-    ret = _can_steal(world, uid, queue) if steal else _can_bless(world, uid, queue)
-    if ret == "ok":  # only reachable if another character farms fish, which none does here
-        raise RpcError("fake", "stealing / blessing fish is not ported")
-    return {"ret": ret, "queueInfo": _as_seen_by(uid, queues)}
+        return {"ret": "noWfTimes", "queueInfo": _ponds(_as_seen_by(uid, queues))}, None, False
+    ret = _can_steal(world, uid, queue, is_vassal) if steal else _can_bless(world, uid, queue)
+    if ret != "ok":
+        return {"ret": ret, "queueInfo": _ponds(_as_seen_by(uid, queues))}, None, False
+    return None, owner, is_vassal
 
 
 @rpc("allblue.thiefFish")
 def thief_fish(session: Session, fuid: Any, queue_id: Any) -> dict[str, Any]:
-    return _visit(session.world, _uid(session), fuid, queue_id, steal=True)
+    """Steal from a friend's or vassal's pond (``thiefFish`` + ``modifyStealFishInfoByOther``): a tenth of the
+    harvest (rounded up) to the thief's bag; the pond gives that much less. A vassal's pond can be stolen from before
+    it is ripe, and then the vassal gets ``rand_steal_compention`` × level belly. The result comes as pushes
+    (``fish.steal`` to both, ``fish.add`` to the thief), mails to both."""
+    world, uid = session.world, _uid(session)
+    _check_enter_fish(world, uid)
+    fuid, queue_id = _int(fuid), _int(queue_id)
+    refused, owner, is_vassal = _visit_check(world, uid, fuid, queue_id, steal=True)
+    if refused is not None:
+        return refused
+    assert owner is not None
+    queues = owner["va_farmfish_queueInfo"]
+    queue = queues[queue_id]
+    fish_id = int(queue["fishid"])
+    count = math.ceil(_int(_fish(world)[fish_id]["get_fish_count"]) *
+                      _int(_conf(world)["allblue_farmfish_thieffishcount"]) / WEIGHT_BASE)
+    growing = queue["fstatus"] == FISH_FARM
+    with world.database.transaction():
+        the_bag = bag.Bag(world, uid)
+        added = the_bag.add_by_template(fish_id, count)
+        if added:
+            bag_info = the_bag.update()
+            queue["tfcount"] += 1
+            queue["thief"].append(uid)
+            save(world, owner)
+            row = load(world, uid)
+            row["farmfish_tftimes"] += 1
+            save(world, row)
+    seen = _ponds(_as_seen_by(uid, queues))
+    if not added:
+        res = {"uid": fuid, "queueId": queue_id, "queueInfo": seen}
+        _push(session, uid, PUSH_STEAL, {"ret": "noBag", "res": {"uid": fuid, "queueId": queue_id}})
+        _push(session, uid, PUSH_STOLEN_ADD, {"ret": "noBag", "res": res})
+        return {"ret": "ok"}
+    item_info = {"item_template_id": fish_id, "item_num": count}
+    belly = 0
+    if is_vassal and growing:
+        belly = _int(_fish(world)[fish_id]["rand_steal_compention"]) * user.master_level(world, fuid)
+        if belly and user.add_resource(world, fuid, "belly_num", belly):
+            _push(session, fuid, "re.user.updateUser",
+                  {"belly_num": int(user.get_fields(world, fuid, ["belly_num"])["belly_num"])})
+    thief, victim = mail.template_user(world, uid), mail.template_user(world, fuid)
+    if is_vassal and growing:
+        mail.send_system(world, uid, MAIL_STEAL_VASSAL, [victim, fish_id, count])
+        _mail_unless_bot(world, fuid, MAIL_STOLEN_VASSAL, [fish_id, thief, fish_id, count, belly])
+    else:
+        mail.send_system(world, uid, MAIL_STEAL, [victim, fish_id, count])
+        _mail_unless_bot(world, fuid, MAIL_STOLEN, [fish_id, thief, fish_id, count])
+    _push(session, uid, "re.bag.bagInfo", [bag_info])
+    stolen = {"uid": fuid, "queueId": queue_id, "tfcount": count, "queueInfo": seen}
+    for to in (uid, fuid):
+        _push(session, to, PUSH_STEAL, {"ret": "ok", "res": stolen})
+    _push(session, uid, PUSH_STOLEN_ADD, {"ret": "ok", "res": {"uid": fuid, "queueId": queue_id, "queueInfo": seen,
+                                                               **item_info}})
+    return {"ret": "ok"}
 
 
 @rpc("allblue.wishFish")
 def wish_fish(session: Session, fuid: Any, queue_id: Any) -> dict[str, Any]:
-    return _visit(session.world, _uid(session), fuid, queue_id, steal=False)
+    """Bless a friend's or vassal's growing fish (``wishFish`` + ``modifyWishFishInfoByOther``): it ripens
+    ``allblue_farmfish_wishsubtime`` (30 minutes) sooner and the blesser earns ``allblue_farmfish_wishreward`` ×
+    level belly. The result comes as pushes (``fish.will`` to the owner, ``fish.willFriend`` to the blesser)."""
+    world, uid = session.world, _uid(session)
+    _check_enter_fish(world, uid)
+    fuid, queue_id = _int(fuid), _int(queue_id)
+    refused, owner, _ = _visit_check(world, uid, fuid, queue_id, steal=False)
+    if refused is not None:
+        return refused
+    assert owner is not None
+    conf = _conf(world)
+    sooner = _int(conf["allblue_farmfish_wishsubtime"])
+    queues = owner["va_farmfish_queueInfo"]
+    queue = queues[queue_id]
+    fish_id = int(queue["fishid"])
+    queue["wfcount"] += 1
+    queue["etime"] -= sooner
+    queue["wisher"].append(uid)
+    _update_status(queues)
+    owner["farmfish_wdftimes"] += 1
+    belly = _int(conf["allblue_farmfish_wishreward"]) * user.master_level(world, uid)
+    with world.database.transaction():
+        save(world, owner)
+        row = load(world, uid)
+        row["farmfish_wftimes"] += 1
+        save(world, row)
+        if belly:
+            user.add_resource(world, uid, "belly_num", belly)
+    if belly:
+        _push(session, uid, "re.user.updateUser",
+              {"belly_num": int(user.get_fields(world, uid, ["belly_num"])["belly_num"])})
+    mail.send_system(world, uid, MAIL_WISH, [mail.template_user(world, fuid), fish_id, sooner // 60, belly])
+    _mail_unless_bot(world, fuid, MAIL_WISHED, [fish_id, mail.template_user(world, uid), sooner // 60])
+    res = {"uid": fuid, "queueId": queue_id, "queueInfo": _ponds(_as_seen_by(uid, queues))}
+    _push(session, fuid, PUSH_WISHED, {"ret": "ok", "res": res})
+    _push(session, uid, PUSH_WISH, {"ret": "ok", "res": res})
+    return {"ret": "ok"}
+
+
+def _mail_unless_bot(world: World, uid: int, template_id: int, data: list[Any]) -> None:
+    if not harbor_bots.is_bot(world, uid):
+        mail.send_system(world, uid, template_id, data)
 
 
 @rpc("allblue.getSubordinateList")
-def get_subordinate_list(session: Session) -> None:
-    """Vassals are not ported: none (the original answered nothing as well then)."""
-    _check_enter_fish(session.world, _uid(session))
-    return None
+def get_subordinate_list(session: Session) -> PhpArray | None:
+    """``getSubordinateList``: one's vassals, with whether one can steal from / bless any of their ponds."""
+    world, uid = session.world, _uid(session)
+    _check_enter_fish(world, uid)
+    vassals = list(vassal.vassals_of(world, uid))
+    if not vassals:
+        return None
+    result = PhpArray()
+    for vuid in vassals:
+        info = user.get_fields(world, vuid, ["uname", "utid"])
+        queues = _update_status(_ponds_of(world, vuid))
+        result[vuid] = {"uname": info["uname"], "level": user.master_level(world, vuid),
+                        "htid": user.USER_INFO[int(info["utid"])][1],
+                        "isthief": int(any(_can_steal(world, uid, q, True) == "ok" for q in queues.values())),
+                        "iswish": int(any(_can_bless(world, uid, q) == "ok" for q in queues.values())),
+                        "uid": vuid}
+    return result
 
 
 @rpc("allblue.getSubordinateFishList")
-def get_subordinate_fish_list(session: Session) -> None:
-    _check_enter_fish(session.world, _uid(session))
-    return None
+def get_subordinate_fish_list(session: Session) -> list[dict[str, Any]] | None:
+    """``getSubordinateFishList``: the vassals with fish growing, and since when."""
+    world, uid = session.world, _uid(session)
+    _check_enter_fish(world, uid)
+    vassals = list(vassal.vassals_of(world, uid))
+    if not vassals:
+        return None
+    now = time.time()
+    result = []
+    for vuid in vassals:
+        fish = [{"fishid": q["fishid"], "beginTime": q["btime"]} for q in _ponds_of(world, vuid).values()
+                if q["fishid"] and q["btime"] and q["etime"] > now]
+        if fish:
+            result.append({"uid": vuid, "uname": user.get_fields(world, vuid, ["uname"])["uname"], "fishinfo": fish})
+    return result
+
+
+# -- 🧪 harbour bots' ponds -------------------------------------------------------------------------------------------
+def stock_bot_ponds(world: World, uid: int) -> None:
+    """🧪 A harbour bot farms like a player would: its three ponds are open, and each one that is empty, or ripe and
+    stolen from as often as a pond may be, gets a new sea fish (by ``fishing_weight``) that went in up to one and a
+    half ripening times ago, so that about a third are ripe (for stealing) and the rest growing (for blessing).
+    Bots never shield their fish."""
+    row = load(world, uid)
+    conf, fish = _conf(world), _fish(world)
+    pool = {int(f): fish[int(f)] for f in copy._values(conf["allblue_farmfish_groupseafish"]) if int(f) in fish}
+    if not pool:
+        return
+    queues = _update_status(row["va_farmfish_queueInfo"])
+    most = _int(conf["allblue_farmfish_queuethiefcount"])
+    now = int(time.time())
+    for queue in queues.values():
+        queue["qstatus"] = QUEUE_OPEN
+        if queue["fishid"] and not (queue["fstatus"] == FISH_RIPE and queue["tfcount"] >= most):
+            continue
+        fish_id = int(item.weighted_sample(pool, 1, replace=True, weight="fishing_weight")[0])
+        ripe = _int(pool[fish_id]["ripe_time"])
+        begin = now - random.randint(0, ripe * 3 // 2)
+        queue.update({**_queue(), "qstatus": QUEUE_OPEN, "fstatus": FISH_FARM, "fishid": fish_id,
+                      "btime": begin, "etime": begin + ripe})
+    _update_status(queues)
+    save(world, row)
 
 
 # -- unfinished in the original: fixed answers ------------------------------------------------------------------------

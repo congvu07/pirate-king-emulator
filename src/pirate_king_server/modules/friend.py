@@ -4,7 +4,7 @@
 Adding someone mails them a notice (template 401). The town toolbar waits for ``getFriendList`` once switch 8 is
 open, so without this module the toolbar (bag, crew, idle training) never appeared.
 
-Not ported: the friend-count achievement, and ``friend.notify`` (online / offline pushes to friends).
+``friend.notify`` (``[uid, status]``) tells the online players who listed someone that they logged in or off.
 """
 
 from __future__ import annotations
@@ -22,6 +22,21 @@ OK, DEL = 1, 2
 MAX_FRIEND_COUNT = 100
 #: ``MailTemplateID::ADD_FRIEND``
 MAIL_ADD_FRIEND = 401
+#: ``FriendConf::NOTIFY_CALLBACK``
+PUSH_NOTIFY = "friend.notify"
+
+
+def notify(session: Session, status: int) -> None:
+    """``FriendLogic::loginNotify`` / ``logoffNotify``: to each online player whose list holds the character (as
+    rpcfw, the blocked list too)."""
+    from . import city
+
+    world, uid = session.world, session.uid
+    rows = world.database.select(TABLE, ["uid"], [("fuid", "=", uid), ("status", "=", OK)])
+    for row in rows:
+        target = world.session_of(int(row["uid"]))
+        if target is not None and target is not session:
+            city._send(session, target, PUSH_NOTIFY, [uid, status])
 
 
 def _uid(session: Session) -> int:
@@ -69,6 +84,9 @@ def _add(world: World, uid: int, fuid: int, friend_type: int) -> dict[str, Any]:
     _store(world, uid, fuid, friend_type)
     if friend_type == FRIEND:
         mail.send_system(world, fuid, MAIL_ADD_FRIEND, [mail.template_user(world, uid)])
+        from . import achievements
+
+        achievements.notify(world, uid, achievements.MAX_FRIENDS, _count(world, uid, FRIEND))
     return info
 
 

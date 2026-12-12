@@ -9,6 +9,9 @@ from typing import Any
 
 from ..world import World
 
+#: A call lcserver ran on behalf of a team (``team.excute.abysscopy.enterRoom``): the method after the prefix.
+TEAM_EXECUTE = "team.excute."
+
 
 class Access(enum.Enum):
     """Who may call a method; the three method tables of ``rpcfw/conf/Framework.cfg.php``."""
@@ -48,6 +51,8 @@ class Request:
         if not isinstance(payload, dict):
             raise RpcError("close", "request is not an object")
         method = payload.get("method")
+        if isinstance(method, str) and method.startswith(TEAM_EXECUTE):
+            method = method[len(TEAM_EXECUTE):]  # lcserver ran ``module.method`` for the player's team
         if not isinstance(method, str) or method.count(".") != 1:
             raise RpcError("close", f"invalid method {method!r}")
         args = payload.get("args")

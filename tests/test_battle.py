@@ -6,10 +6,12 @@ import base64
 from typing import Any
 
 import pytest
+from conftest import GAME_ROOT
 from test_gameplay import _character
 from test_user import call, pytestmark  # noqa: F401
 
 from pirate_king_server.battle import creature, engine, lua
+from pirate_king_server.battle.data import BattleData
 from pirate_king_server.battle.hero import HeroCreature, user_formation
 from pirate_king_server.content import babelcrypt
 from pirate_king_server.modules import battle
@@ -37,8 +39,8 @@ def _army(world: World, army_id: int) -> dict[int, dict[str, Any]]:
 
 
 # -- data and helpers --------------------------------------------------------------------------------------------------
-def test_battle_tables_load(world: World) -> None:
-    data = world.battle
+def test_battle_tables_load() -> None:
+    data = BattleData.load(GAME_ROOT / "battle" / "data")  # the world's tables add the rebuilt fruit skills
     assert (len(data.skills), len(data.buffers), len(data.targets)) == (7799, 980, 61)
     skill = data.skill(2)
     assert (skill.type, skill.target_id, skill.damage_type) == (1, 7, 1)
@@ -171,6 +173,14 @@ def test_bad_fighter_config_is_refused(world: World) -> None:
         engine.do_hero(world.battle, [_fighter(1, 0, arrSkill=[355])], [_fighter(11, 0)], 0, {}, engine.Rng(1))
 
 
+def test_skill_missing_from_the_table_is_left_out(world: World) -> None:
+    # A skill neither skill.csv nor the rebuilt fruits have: the fight goes on without it.
+    assert 99999999 not in world.battle.skills
+    result = engine.do_hero(world.battle, [_fighter(1, 0, arrSkill=[99999999], physicalAttackBase=1_000_000)],
+                            [_fighter(11, 0)], engine.ROUND_NORMAL, {}, engine.Rng(1))
+    assert result["server"]["appraisal"] == "SSS"
+
+
 def test_armies_fight_with_real_skills(world: World) -> None:
     for seed, (a, b) in enumerate([(16, 17), (17, 16), (16, 16)]):
         result = battle.do_hero(world, _formation(_army(world, a)), _formation(_army(world, b)), seed % 2,
@@ -249,3 +259,85 @@ def test_team_series_on_two_lines(world: World) -> None:
     result = battle.do_multi_hero(world, 2, 1, team1, team2, rng=engine.Rng(3))
     record = battle.decode_record(base64.b64decode(result["client"]))
     assert len(record["arena"]) == 2 and record["team1"] == {"memberCount": 3, "name": "a", "level": 1}
+
+
+def test_starting_heroes_have_stats(world: World) -> None:
+    """🧪 Yorki and Sayo take the starting-hero template the 2022 data gave Igaram (content/starter_heroes.py)."""
+    from pirate_king_server.content import starter_heroes
+
+    creatures = world.store["CREATURES"]
+    for htid in starter_heroes.FILLED:
+        assert [creatures[htid][c] for c in (26, 27, 28)] == [creatures[10062][c] for c in (26, 27, 28)]
+        assert creatures[htid][29] > 0
+    xml = b'<r><heroes htid="10062" strength="11600" agile="5"/><heroes htid="10021" strength="0" agile="0"/></r>'
+    assert starter_heroes.patch_heroes_xml(xml) == (
+        b'<r><heroes htid="10062" strength="11600" agile="5"/><heroes htid="10021" strength="11600" agile="5"/></r>')
+
+
+async def test_campaign_giants_have_half_hp(world: World) -> None:
+    """🧪 Campaign monsters of a million hp or more fight with half (modules/copy.py GIANT_HP_SCALE)."""
+    from pirate_king_server.battle import creature
+    from pirate_king_server.modules import copy
+
+    boss = creature.Creature(world.store, 1059011)  # campaign 60 (newer than the 2013 data): 900 million hp
+    full = boss.max_hp()
+    assert full >= copy.GIANT_HP
+    boss.hp_scale = copy.GIANT_HP_SCALE
+    assert boss.max_hp() == full / 2 and boss.info()["maxHp"] == full / 2
+
+
+def test_campaign_monsters_have_2013_hp(world: World) -> None:
+    """🧪 Monsters take their 2013 base hp where the 2022 data raised it (content/legacy_stats.apply_monster_hp):
+    Wapol (army 1220, campaign 13) 5,770 instead of 50,005,770, Mr.9's boss 2,575 instead of 40,002,575."""
+    from pirate_king_server.battle import creature
+
+    army = world.table("ARMY")[1220]
+    wapol = [m for m in creature.boss_formation(world.store, int(army["monster_list_id"])) if m is not None]
+    assert [round(m.max_hp()) for m in wapol] == [5770]
+    assert creature.Creature(world.store, 2009154).max_hp() == 2575
+
+
+def test_army_names_from_the_client(world: World) -> None:
+    """Enemy names come from the client's army.xml / abyss_army.xml where the server's are Chinese
+    (content/army_names.py): Wapol, not 瓦尔波; and the 18 Chinese in the client too get English names."""
+    import re
+
+    armies = world.table("ARMY")
+    assert armies[1220]["name"] == "Wapol"
+    assert armies[200410]["name"] == "Brownbeard"
+    cjk = re.compile(r"[㐀-鿿]")
+    assert not [k for k, v in armies.items() if cjk.search(str(v.get("name") or ""))]
+    assert not [k for k, v in world.table("ABYSS_ARMY").items() if cjk.search(str(v.get("name") or ""))]
+
+
+def test_newer_campaigns_follow_the_2013_curve(world: World) -> None:
+    """🧪 From campaign 60 (newer than the 2013 data) monsters fight with at most the 2013 hp curve at their level
+    (modules/copy.py FIRST_NEW_COPY); before it the 2013 hp stands."""
+    from pirate_king_server.battle import creature
+    from pirate_king_server.content import legacy_stats
+    from pirate_king_server.modules import copy
+
+    armies, teams = world.table("ARMY"), world.table("TEAM")
+    old = legacy_stats.load(GAME_ROOT / "rpcfw" / "data" / "btscache" / "CREATURES.php")
+
+    def monsters(copy_id: int) -> set[int]:
+        found = set()
+        for army in armies.values():
+            team = teams.get(int(army.get("monster_list_id") or 0))
+            if team and int(army.get("copy_id") or 0) == copy_id:
+                found |= {int(float(v or 0)) for v in team["fmt"].values()} - {0}
+        return {m for m in found if m >= legacy_stats.FIRST_MONSTER}
+
+    assert monsters(copy.FIRST_NEW_COPY - 1) <= set(old)  # campaign 59: all in the 2013 copy
+    assert not monsters(copy.FIRST_NEW_COPY) & set(old)  # campaign 60: none
+
+    army = armies[5901]  # campaign 60, 900 million hp a monster in the 2022 data
+    enemy = creature.boss_formation(world.store, int(army["monster_list_id"]))
+    copy.scale_campaign_monsters(int(army["copy_id"]), enemy)
+    for monster in (m for m in enemy if m is not None):
+        assert monster.max_hp() == pytest.approx(copy.curve_hp(monster.get_level()))
+        assert monster.max_hp() < 1_000_000
+
+    wapol = creature.boss_formation(world.store, int(armies[1220]["monster_list_id"]))
+    copy.scale_campaign_monsters(13, wapol)
+    assert [round(m.max_hp()) for m in wapol if m is not None] == [5770]

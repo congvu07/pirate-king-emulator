@@ -261,3 +261,8 @@ def convert(session: Session, htid: Any) -> None:
 def notify_open_ui(session: Session) -> None:
     """Not in rpcfw's interface (commented out): nothing to do."""
     return None
+
+
+@rpc("haki.hakiReturn")
+def haki_return(session: Session, htid: Any = None, haki_info: Any = None) -> None:
+    """``Haki::hakiReturn``: empty in rpcfw (answers null, changes nothing)."""

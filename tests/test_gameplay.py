@@ -150,3 +150,13 @@ async def test_resource_caps(world: World) -> None:
     world.database.update("t_user", {"gold_num": 2_100_000_000}, [("uid", "=", uid)])  # over the cap already
     assert user.add_resource(world, uid, "gold_num", -100)
     assert user.get_fields(world, uid, ["gold_num"])["gold_num"] == 2_099_999_900
+
+
+async def test_other_players_heroes_show_base_stats(world: World) -> None:
+    a = await _character(world, 30091, name="Viewer")
+    b = await _character(world, 30092, name="Shown")
+    (theirs,) = await call(a, "hero.getRecruitHeroes", b.uid)
+    assert theirs["stg"] > 0 and theirs["agile"] > 0 and theirs["itg"] > 0 and theirs["maxHp"] > 0
+    assert theirs["stgAdd"] == 0  # no rebirths
+    (mine,) = await call(a, "hero.getRecruitHeroes")
+    assert "stg" not in mine

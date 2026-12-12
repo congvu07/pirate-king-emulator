@@ -20,7 +20,8 @@ vector             ``list``
 dictionary         ``dict``
 =================  =====================================================
 
-The encoder writes ``dict`` as an anonymous dynamic object, which is what the client reads (``obj.callbackName``,
+The encoder writes ``dict`` as an anonymous dynamic object (with ``php=True``, as for everything sent to the client,
+an empty one as an empty array, like PHP's ``array()``), which is what the client reads (``obj.callbackName``,
 ``obj[101]``), and ``list``/``tuple`` as a dense array. It uses the string reference table but never object
 references, which keeps it simple and is always valid AMF3.
 """
@@ -297,7 +298,10 @@ class Decoder:
 
 
 class Encoder:
-    def __init__(self) -> None:
+    def __init__(self, *, php: bool = False) -> None:
+        #: Write an empty plain ``dict`` as an empty array, as PHP's ``array()`` went out: the client types many such
+        #: fields ``Array`` (``var grid:Array = data.grid``) and an empty object there throws a type coercion error.
+        self._php = php
         self._buf = bytearray()
         self._strings: dict[str, int] = {}
 
@@ -364,7 +368,10 @@ class Encoder:
         elif isinstance(value, PhpArray):
             self._php_array(value)
         elif isinstance(value, Mapping):
-            self._object(value)
+            if self._php and not value and not getattr(value, "class_name", ""):
+                self._buf += bytes((ARRAY_MARKER, 0x01, 0x01))  # empty dense part, no associative part
+            else:
+                self._object(value)
         elif isinstance(value, (list, tuple, set, frozenset)):
             self._buf.append(ARRAY_MARKER)
             self._u29((len(value) << 1) | 1)
@@ -413,7 +420,8 @@ def decode(data: bytes) -> Any:
     return Decoder(data).read()
 
 
-def encode(value: Any) -> bytes:
-    enc = Encoder()
+def encode(value: Any, *, php: bool = False) -> bytes:
+    """``php``: for the client, empty ``dict`` as an empty array (see ``Encoder``); off for stored values."""
+    enc = Encoder(php=php)
     enc.write(value)
     return enc.getvalue()

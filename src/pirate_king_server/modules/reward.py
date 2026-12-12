@@ -23,7 +23,7 @@ SIGN_TABLE, GOLD_TABLE = "t_reward_sign", "t_reward_gold"
 SECONDS_DAY = 86400
 #: ``RewardType``
 BELLY, EXPERIENCE, GOLD, EXECUTION, ITEM, BELLY_MUL_LEVEL, EXPERIENCE_MUL_LEVEL, PRESTIGE = range(1, 9)
-ITEM_MULTI = 20
+ITEM_MULTI, JEW_ENERGY, JEW_ELEMENT, GEM_CARVED = 20, 21, 22, 23
 #: ``RewardGoldConf::$REWARD_GOLD_NUM``
 REWARD_GOLD_NUM = [100000, 0, 0]
 
@@ -65,8 +65,19 @@ def give(world: World, uid: int, rewards: Any, tmp_bag: bool = False) -> dict[st
             the_bag = the_bag or bag.Bag(world, uid)
             if not template_id or not num or not the_bag.add_by_template(template_id, num, tmp_bag):
                 raise RpcError("fake", "bag full")
+        elif kind in (JEW_ENERGY, JEW_ELEMENT):
+            from . import jewelry
+
+            key = "energy" if kind == JEW_ENERGY else "element"
+            jewelry.add_stones(world, uid, **{key: int(raw)})
+            result[f"jew_{key}"] = result.get(f"jew_{key}", 0) + int(raw)
+        elif kind == GEM_CARVED:
+            from . import cruise
+
+            cruise.add_carved_stone(world, uid, int(raw))
+            result["gem_carved"] = result.get("gem_carved", 0) + int(raw)
         else:
-            raise RpcError("fake", f"reward type {kind} not ported")  # jewelry energy and carved stones
+            raise RpcError("fake", f"unknown reward type {kind}")
     if the_bag is not None:
         result["grid"] = the_bag.update()
     return result
@@ -253,3 +264,118 @@ def daily_sign_reward(session: Session, event: Any, step: Any) -> dict[str, Any]
     result = reward_by_id(world, uid, int(prizes[step]))
     _daily_save(world, uid, row)
     return {"ret": "ok", **result}
+
+
+#: ``MailTemplateID::GIFT_ITEM``
+MAIL_GIFT_ITEM = 1101
+#: 🧪 the most items one code may ask for
+GIFT_CODE_MAX = 9999
+
+
+@rpc("reward.getGiftByCode")
+def get_gift_by_code(session: Session, code: Any) -> dict[str, Any]:
+    """``Reward::getGiftByCode``: on this server a code is ``<item template id>*<number>`` and mails those items
+    (the operator's item cheat; the gift-code table it replaced was commented out). 🧪 Codes that are not of that
+    form, unknown items and numbers over 9999 are refused (rpcfw failed in PHP); items past a mail's five go in more
+    mails."""
+    from . import item, mail
+
+    world, uid = session.world, _uid(session)
+    parts = str(code).strip().split("*")
+    if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+        return {"ret": "err", "reward": [], "info": "invalid code"}
+    template_id, num = int(parts[0]), int(parts[1])
+    if template_id not in world.table("ITEMS") or not 0 < num <= GIFT_CODE_MAX:
+        return {"ret": "err", "reward": [], "info": "invalid code"}
+    ids = item.add(world, template_id, num, uid)
+    for start in range(0, len(ids), mail.MAX_ITEMS):
+        chunk = ids[start:start + mail.MAX_ITEMS]
+        data: list[Any] = [""]
+        for item_id in chunk:
+            row = item.get(world, item_id)
+            if row is not None:
+                data.append({"item_template_id": int(row["item_template_id"]), "item_number": int(row["item_num"])})
+        mail.send_items(world, uid, chunk, MAIL_GIFT_ITEM, data)
+    return {"ret": "ok", "reward": {"belly": 0, "gold": 0}, "info": ""}
+
+
+# -- spring festival welfare (``SpringFestivalWelfareLogic``; ``t_reward_sprfestwelfare``) ----------------------------
+SPRFEST_TABLE = "t_reward_sprfestwelfare"
+#: ``$REWARD_MASK`` / ``$REWARD_DAY_MAX``: all seven gifts taken starts the week again
+SPRFEST_MASK, SPRFEST_DAYS = 0xFE, 7
+
+
+def _sprfest_running(world: World) -> bool:
+    conf = world.table("REWARD_SPRFEST_WELFARE")
+    return int(conf["begin_time"]) <= time.time() <= int(conf["end_time"])
+
+
+def _sprfest_row(world: World, uid: int) -> dict[str, int]:
+    """``getInfo`` / ``login``: the row (made on first use, day 1); a new game day counts one more login day."""
+    where = [("uid", "=", uid)]
+    row = world.database.select_one(SPRFEST_TABLE, ["day", "day_time", "recieve"], where)
+    now = int(time.time())
+    if row is None:
+        info = {"day": 1, "day_time": now, "recieve": 0}
+        world.database.insert(SPRFEST_TABLE, {"uid": uid, **info})
+        return info
+    info = {k: int(v) for k, v in row.items()}
+    changed = False
+    if info["day_time"] < int(world.table("REWARD_SPRFEST_WELFARE")["begin_time"]):  # from an earlier event
+        info.update(day=0, recieve=0)
+        changed = True
+    if not is_same_day(info["day_time"]):
+        info["day"] += 1
+        info["day_time"] = now
+        changed = True
+    if changed:
+        world.database.update(SPRFEST_TABLE, info, where)
+    return info
+
+
+def sprfest_login(world: World, uid: int) -> None:
+    """``SpringFestivalWelfareLogic::login``: count the login day."""
+    if _sprfest_running(world):
+        _sprfest_row(world, uid)
+
+
+@rpc("reward.getSprFestWelfareInfo")
+def get_sprfest_welfare_info(session: Session) -> dict[str, Any]:
+    """``Reward::getSprFestWelfareInfo``: ``{day, recieve (bit per gift taken), ret}``"""
+    world = session.world
+    if not _sprfest_running(world):
+        raise RpcError("fake", "spring festival welfare not running")
+    info = _sprfest_row(world, _uid(session))
+    return {"day": info["day"], "recieve": info["recieve"], "ret": "ok"}
+
+
+@rpc("reward.recieveSprFestWelfare")
+def recieve_sprfest_welfare(session: Session, gift_index: Any) -> dict[str, Any]:
+    """``recieveSprFestWelfare``: gift ``gift_index`` (1-7) once its login day is reached; taking the seventh of a
+    week takes 7 days off the count and starts again (the answer then carries ``day`` and ``recieve``)."""
+    world, uid, index = session.world, _uid(session), int(gift_index)
+    conf = world.table("REWARD_SPRFEST_WELFARE")
+    if not _sprfest_running(world):
+        raise RpcError("fake", "spring festival welfare not running")
+    if not 1 <= index <= int(conf["prize_size_max"]):
+        raise RpcError("fake", f"bad welfare index {index}")
+    info = _sprfest_row(world, uid)
+    prize = conf["prize_data"][index]
+    if int(prize["day"]) > info["day"] or info["recieve"] & (1 << index):
+        return {"ret": "err"}
+    reward_id = int(prize["item"])
+    if reward_id not in world.table("REWARD_ONLINE_LIB"):
+        raise RpcError("fake", f"invalid reward id {reward_id}")
+    mask = info["recieve"] | (1 << index)
+    if mask & SPRFEST_MASK == SPRFEST_MASK:
+        if info["day"] < SPRFEST_DAYS:
+            raise RpcError("fake", f"welfare day {info['day']}")
+        info["day"] -= SPRFEST_DAYS
+        mask = 0
+    world.database.update(SPRFEST_TABLE, {"day": info["day"], "day_time": int(time.time()), "recieve": mask},
+                          [("uid", "=", uid)])
+    ret: dict[str, Any] = dict(reward_by_id(world, uid, reward_id, True))
+    if mask == 0:
+        ret.update(day=info["day"], recieve=mask)
+    ret["ret"] = "ok"
+    return ret

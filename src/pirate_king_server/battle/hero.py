@@ -201,6 +201,11 @@ class HeroCreature(Creature):
         }
 
 
+def fight_force(world: World, uid: int) -> int:
+    """``OtherUserObj::getFightForce``: the current formation's heroes' fight force, added up."""
+    return sum(f.fight_force() for f in user_formation(world, uid) if f is not None)
+
+
 def user_formation(world: World, uid: int) -> list[HeroCreature | None]:
     """``EnFormation::getFormationInfo``: the character's current formation, slot by slot."""
     from ..modules import hero, user

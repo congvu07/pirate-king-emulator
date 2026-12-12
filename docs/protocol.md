@@ -45,6 +45,9 @@ rpcfw wrote PHP arrays as AMF arrays. The emulator writes a Python `dict` as an 
 array, and `amf3.PhpArray` as rpcfw did (keys 0..n-1 dense, others associative). Where the client stores a value
 in an `Array`-typed field, an object fails with a type error (often silently, leaving a screen black): such values
 must be a `list` or `PhpArray`, even when empty (e.g. the ship's `all_design`, `now_design`, `now_skill`).
+Everything sent to the client (`framing.build_server_frame`, battle replays) is encoded with `php=True`: an empty
+plain `dict` goes out as an empty array, as PHP's `array()` did, so a handler typing an empty result `Array`
+(`hero.masterTransfer`'s `var grid:Array = data.grid`) no longer throws. Stored `va_*` values keep the empty object.
 
 ## Messages
 

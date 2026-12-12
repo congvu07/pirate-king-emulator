@@ -52,21 +52,26 @@ def test_pages(tmp_path: Path) -> None:
     cookie = dict(r.headers)["Set-Cookie"].split(";")[0]
     assert "HttpOnly" in dict(r.headers)["Set-Cookie"]
     status, page, _ = get("/member", cookie)
-    assert "nami123" in page and "Start game" in page and 'href="/servers"' in page and "Webshop" in page
+    assert "nami123" in page and ">Play</a>" in page and 'href="/servers"' in page and "Webshop" in page
     key = portal.accounts.key(FIRST_ID)
     assert len(key) == 24 and f"http://192.168.1.5:8080/play/{key}" in page  # the member page shows the link
+    # Play pops the server list up; the server opens the game in a new tab.
+    popup = page.split('id="servers"')[1]
+    assert "show('servers')" in page and f'href="/play/{key}" target="_blank"' in popup
+    assert "<dialog" not in page and "<dialog" not in get("/")[1]  # unknown to Coowon (Chromium 32)
     status, page, _ = get("/servers", cookie)
     assert f'href="/play/{key}"' in page
     assert get("/play", cookie)[2]["Location"] == f"/play/{key}"
     status, page, _ = get(f"/play/{key}")  # the link works without logging in
-    assert "pirateking:" in page and f"pid={key}" in page and "pid=1000" not in page and "Account 1000" in page
-    assert "host=192.168.1.5" in page
+    assert "pirateking:" in page and f"sid={key}" in page and "sid=1000" not in page and "Account 1000" in page
+    page = web.launcher_page("192.168.1.5:8080", key, embed=True)
+    assert "host=192.168.1.5" in page and f"pid={key}" in page and "pid=1000" not in page
     assert get("/play/" + "x" * 24)[0] == 303  # an unknown key
     # The account's bare number no longer opens it; its key does.
     assert "website" in web.launcher_page("192.168.1.5:8080", "1000") and "pid=" not in web.launcher_page(
-        "192.168.1.5:8080", "1000")
-    assert f"pid={key}" in web.launcher_page("192.168.1.5:8080", key)
-    assert "pid=" not in web.launcher_page("192.168.1.5:8080", "1001")  # no plain numbers with the website
+        "192.168.1.5:8080", "1000", embed=True)
+    assert f"sid={key}" in web.launcher_page("192.168.1.5:8080", key)
+    assert "pid=" not in web.launcher_page("192.168.1.5:8080", "1001", embed=True)  # no plain numbers with the website
     # A new link replaces the old one.
     portal.respond("POST", "/newlink", {}, {}, {"cookie": cookie})
     assert portal.accounts.key(FIRST_ID) != key and get(f"/play/{key}")[0] == 303

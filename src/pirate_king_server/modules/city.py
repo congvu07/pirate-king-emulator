@@ -74,11 +74,15 @@ SESSION_SEEN = "town.seen"
 MAX_VISIBLE_COUNT = 50
 #: lcserver ``max_move_count``: the longest path one ``town.move`` may carry.
 MAX_MOVE_COUNT = 100
-#: lcserver ``guild_npc_id``: the guild club NPC, shown with the guild leader's look (guild clubs are not ported).
+#: lcserver ``guild_npc_id``: the guild club NPC, shown with the guild president's look.
 GUILD_NPC_ID = 9001
+#: ``GuildConf::GUILD_TEMPLATE_ID``: the town every guild club is laid out as; a club's town id is its guild id
+#: (``GuildDef::MIN_GUILD_ID`` - ``MAX_GUILD_ID``).
+CLUB_TEMPLATE_ID, MIN_GUILD_ID, MAX_GUILD_ID = 20, 10000, 1000000
 ADD_PLAYER = "town.addPlayer"
 DEL_PLAYER = "town.delPlayer"
 MOVE = "town.move"
+TRANSPORT = "town.transport"
 
 
 @dataclass(eq=False)
@@ -91,9 +95,24 @@ class Presence:
     y: int
     #: ``City::userInfoForEnterTown``: what other players are shown (name, look, guild...).
     info: dict[str, Any]
+    #: the equipped pet walking behind (``petInfo``: pid, tid, name), its own position
+    pet: dict[str, Any] | None = None
+    pet_x: int = 0
+    pet_y: int = 0
 
     def entry(self) -> dict[str, Any]:
         return {"uid": self.uid, "pid": 0, "x": self.x, "y": self.y, "extra": self.info}
+
+    def entries(self) -> list[dict[str, Any]]:
+        """The character and, behind it, its pet (lcserver's ``addSubPlayer``: ``extra`` uid, tid, pid, name)."""
+        if self.pet is None:
+            return [self.entry()]
+        return [self.entry(), {"uid": self.uid, "pid": self.pet["pid"], "x": self.pet_x, "y": self.pet_y,
+                               "extra": {"uid": self.uid, **self.pet}}]
+
+    def gone(self) -> list[dict[str, Any]]:
+        """``town.delPlayer`` entries for the character and its pet."""
+        return [{"uid": self.uid, "pid": 0}] + ([{"uid": self.uid, "pid": self.pet["pid"]}] if self.pet else [])
 
 
 def _send(current: Session, target: Session, name: str, payload: Any) -> None:
@@ -116,22 +135,55 @@ def _seen(session: Session) -> set[int]:
     return seen
 
 
+def is_guild_club(town_id: int) -> bool:
+    """``GuildUtil::isGuildClub``"""
+    return MIN_GUILD_ID <= town_id <= MAX_GUILD_ID
+
+
 def town_npcs(world: World, town_id: int) -> list[dict[str, Any]]:
     """The NPCs of a town (btstore ``NPC_TOWN``, the same list as lcserver's ``npc.csv``). The client looks up
-    their name, picture and dialogue in its own data; it only needs the id."""
-    return [
-        {"uid": int(npc_id), "pid": 0, "x": int(npc["x"]), "y": int(npc["y"])}
-        for npc_id, npc in world.table("NPC_TOWN").items()
-        if int(npc["townId"]) == town_id and int(npc_id) != GUILD_NPC_ID
-    ]
+    their name, picture and dialogue in its own data; it only needs the id. A guild club has its template's NPCs,
+    the guild NPC wearing the president's name and look (``extra``)."""
+    club = is_guild_club(town_id)
+    template = CLUB_TEMPLATE_ID if club else town_id
+    npcs = []
+    for npc_id, npc in world.table("NPC_TOWN").items():
+        if int(npc["townId"]) != template or (int(npc_id) == GUILD_NPC_ID and not club):
+            continue
+        entry: dict[str, Any] = {"uid": int(npc_id), "pid": 0, "x": int(npc["x"]), "y": int(npc["y"])}
+        if int(npc_id) == GUILD_NPC_ID:
+            from . import guild, user
+
+            president = guild._guild(world, town_id)["president_uid"]
+            fields = user.get_fields(world, president, ["uname", "utid"])
+            entry["extra"] = {"name": fields["uname"], "tid": int(fields["utid"])}
+        npcs.append(entry)
+    return npcs
+
+
+def pet_info(world: World, uid: int) -> dict[str, Any] | None:
+    """``EnPet::getUserCurPet`` as ``userInfoForEnterTown``'s ``petInfo``: the equipped pet, or None."""
+    from . import pet
+
+    row = pet.load(world, uid, create=False)
+    current = row["va_pet_info"].get(int(row["cur_pet"])) if row and row["cur_pet"] else None
+    if current is None:
+        return None
+    tid = int(current["tid"])
+    return {"pid": int(current["id"]), "tid": tid, "name": world.table("PET")[tid]["name"]}
 
 
 def user_info_for_town(world: World, uid: int) -> dict[str, Any]:
-    """``City::userInfoForEnterTown``. Titles (achievements) and pets are not ported, so they are left out."""
-    from . import dress, guild, ride, user
+    """``City::userInfoForEnterTown`` (the equipped pet travels as the presence's own entry, see ``Presence``)."""
+    from . import achievements, dress, guild, ride, user
 
     fields = user.get_fields(world, uid, ["uname", "utid", "show_dress", "master_hid"])
     info: dict[str, Any] = {"name": fields["uname"], "tid": int(fields["utid"])}
+    title_id = achievements.shown_title(world, uid)
+    if title_id:
+        info["title"] = title_id
+        if int((world.table("TITLE").get(title_id) or {}).get("nohiden") or 0):
+            info["alwaysShow"] = True
     info.update(guild.login_info(world, uid))
     if fields["show_dress"]:
         info["dress"] = user._master_dress_template(world, int(fields["master_hid"]))
@@ -154,7 +206,7 @@ def position(session: Session) -> tuple[int, int, int] | None:
 def _join(session: Session, town_id: int, x: int, y: int) -> None:
     world, uid = session.world, session.uid
     assert uid is not None
-    me = Presence(session, uid, x, y, user_info_for_town(world, uid))
+    me = Presence(session, uid, x, y, user_info_for_town(world, uid), pet_info(world, uid), x, y)
     others = list(world.towns.get(town_id, {}).values())
     world.towns.setdefault(town_id, {})[uid] = me
     session.values[SESSION_TOWN] = town_id
@@ -163,12 +215,13 @@ def _join(session: Session, town_id: int, x: int, y: int) -> None:
     shown: list[dict[str, Any]] = []
     for other in others:
         if len(shown) < _limit(session):
-            shown.append(other.entry())
+            shown += other.entries()
             seen.add(other.uid)
         if len(_seen(other.session)) < _limit(other.session):
             _seen(other.session).add(uid)
-            _send(session, other.session, ADD_PLAYER, [me.entry()])
-    _send(session, session, ADD_PLAYER, town_npcs(world, town_id) + shown)
+            _send(session, other.session, ADD_PLAYER, me.entries())
+    own_pet = me.entries()[1:]  # the client draws its own pet from this entry too
+    _send(session, session, ADD_PLAYER, town_npcs(world, town_id) + shown + own_pet)
 
 
 def leave(session: Session) -> int:
@@ -178,12 +231,13 @@ def leave(session: Session) -> int:
     session.values.pop(SESSION_TOWN, None)
     _seen(session).clear()
     people = world.towns.get(town_id, {})
-    if uid is None or people.pop(uid, None) is None:
+    me = people.pop(uid, None) if uid is not None else None
+    if me is None:
         return town_id
     for other in people.values():
-        if uid in _seen(other.session):
-            _seen(other.session).discard(uid)
-            _send(session, other.session, DEL_PLAYER, [{"uid": uid, "pid": 0}])
+        if me.uid in _seen(other.session):
+            _seen(other.session).discard(me.uid)
+            _send(session, other.session, DEL_PLAYER, me.gone())
     if not people:
         world.towns.pop(town_id, None)
     return town_id
@@ -256,6 +310,9 @@ def enter_town(session: Session, town_id: Any, x: Any, y: Any) -> None:
     if current_town(session):
         leave(session)
     _join(session, town_id, x, y)
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.ARRIVE_TOWN, town_id)
 
 
 @rpc("city.leaveTown")
@@ -284,20 +341,62 @@ def move_in_town(session: Session, town_id: Any) -> dict[str, Any]:
 @rpc("town.move")
 def move(session: Session, pid: Any, path: Any) -> None:
     """lcserver's ``town.move``: walk along ``path`` (points packed as ``x << 16 | y``); those who see the
-    character get the same path. Pet moves (``pid`` != 0) are ignored: pets are not ported."""
+    character get the same path. ``pid`` is the character's pet walking (0: the character)."""
     world, uid = session.world, session.uid
     town_id = current_town(session)
     me = world.towns.get(town_id, {}).get(uid or 0)
     points = [int(p) for p in (path.values() if isinstance(path, dict) else path or [])]
-    if me is None or int(pid) or not points or len(points) > MAX_MOVE_COUNT:
+    pid = int(pid)
+    if me is None or not points or len(points) > MAX_MOVE_COUNT:
         return
+    if pid and (me.pet is None or pid != me.pet["pid"]):
+        return  # not the pet it has out
     x, y = split_xy(points[-1])
     if not is_valid_coordinate(world, town_id, x, y):
         raise RpcError("fake", f"bad position {x},{y} in town {town_id}")
-    me.x, me.y = x, y
+    if pid:
+        me.pet_x, me.pet_y = x, y
+    else:
+        me.x, me.y = x, y
     for other in world.towns[town_id].values():
         if other is not me and me.uid in _seen(other.session):
-            _send(session, other.session, MOVE, [me.uid, 0, points])
+            _send(session, other.session, MOVE, [me.uid, pid, points])
+
+
+def change_pet(session: Session) -> None:
+    """``RPCContext::addPet`` / ``delPet`` (pet equipped or put away): the pet in town is swapped; the character
+    and those who see it are told."""
+    world, uid = session.world, session.uid
+    me = world.towns.get(current_town(session), {}).get(uid or 0)
+    if me is None:
+        return
+    old, new = me.pet, pet_info(world, me.uid)
+    if old == new:
+        return
+    viewers = [o for o in world.towns[current_town(session)].values()
+               if o is me or me.uid in _seen(o.session)]
+    if old is not None:
+        for other in viewers:
+            _send(session, other.session, DEL_PLAYER, [{"uid": me.uid, "pid": old["pid"]}])
+    me.pet, me.pet_x, me.pet_y = new, me.x, me.y
+    if new is not None:
+        for other in viewers:
+            _send(session, other.session, ADD_PLAYER, me.entries()[1:])
+
+
+def transport(session: Session, x: int, y: int) -> None:
+    """``RPCContext::transport``: the character is put at (x, y) of its town; it and those who see it are told
+    (``town.transport``: ``[uid, pid, [x << 16 | y]]``)."""
+    world, uid = session.world, session.uid
+    me = world.towns.get(current_town(session), {}).get(uid or 0)
+    if me is None:
+        return
+    me.x, me.y = x, y
+    payload = [me.uid, 0, [x << 16 | y]]
+    _send(session, session, TRANSPORT, payload)
+    for other in world.towns[current_town(session)].values():
+        if other is not me and me.uid in _seen(other.session):
+            _send(session, other.session, TRANSPORT, payload)
 
 
 @rpc("town.hide")

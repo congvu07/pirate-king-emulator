@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from ..rpc import RpcError, Session, rpc
+from ..rpc.registry import registry
 from ..world import World
 from . import bag, hero, item, switch, task, user
 
@@ -27,6 +28,21 @@ LITTLE_WHITE_PERCENT = 10000
 SWITCH_ATTACK_CONTINOUS = 15
 OPERATE_AUTO_ATK = 38
 LOGIN_RESULT = "tmp.auto_atk"
+#: ``Hero::modifyHeroByOther``'s message: a hero's level, experience and hp, set as given by the client
+PUSH_HERO_PROPERTY = "sc.hero.updateProperty"
+#: 🧪 seconds of the client's 2-minute timer running ahead of the server's clock
+TIMER_SLACK = 5
+#: ``AutoAtkConf`` (``conf/AutoAtkHook.cfg.php``): what cannot be done while auto-battling
+BLOCKED_MODULES = frozenset({"map", "elitecopy", "worldResource"})
+BLOCKED_METHODS = frozenset({
+    "copy.getUserLatestCopyInfo", "copy.getCopiesInfoByCopyChooseID", "copy.isEnemyDefeated",
+    "copy.getEnemiesDefeatNum", "copy.attack", "copy.getGroupArmyDefeatNum", "copy.getPrize", "copy.createTeam",
+    "copy.joinTeam", "copy.clearFightCdByGold", "copy.getReplayList", "copy.enterCopy", "copy.leaveCopy",
+    "guild.enterClub", "guild.leaveClub", "boss.attack", "boss.enterBossCopy", "boss.inspire", "boss.inspireByGold",
+    "boss.leaveBossCopy", "boss.revive", "boss.subCdTime", "boss.over", "port.attackResource", "port.enterPort",
+    "port.enterPortResource", "port.excavateResource", "port.extendResourceTimeByGold", "port.givenupResource",
+    "port.leavePort", "port.leavePortResource", "port.moveInPort", "port.plunderResource", "port.portBerthInfo",
+    "port.resetPlunderCdByGold", "port.resourceInfo", "port.selfBerthInfo"})
 
 
 def _uid(session: Session) -> int:
@@ -137,6 +153,13 @@ def _execute(world: World, uid: int, row: dict[str, Any], times: int, gold: int 
             gathered = _stop(row)
             break
     items = _drops(world, uid, army, done)
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.AUTO_ATK_TIMES, done)
+    from . import festival
+
+    for _ in range(done):
+        festival.add_point(world, uid, festival.AUTO_ATK)
     if gathered is None:
         row["va_auto_atk_info"]["items"].append(items["item"])
         gathered = row["va_auto_atk_info"]
@@ -147,11 +170,30 @@ def _execute(world: World, uid: int, row: dict[str, Any], times: int, gold: int 
             "exp": int(master["exp"]), "lv": int(master["level"]), "once_times": done, "va_auto_atk_info": gathered}
 
 
-def _running(world: World, uid: int) -> dict[str, Any]:
+@registry.before_request
+def _filter(session: Session, method: str) -> None:
+    """rpcfw's ``AutoAttackFilter`` hook: while auto-battling the campaign, map, boss and port calls are refused
+    (``dummy``)."""
+    if session.uid is None or (method.split(".")[0] not in BLOCKED_MODULES and method not in BLOCKED_METHODS):
+        return
+    if switch.is_open(session.world, session.uid, SWITCH_ATTACK_CONTINOUS) and _running(session.world, session.uid):
+        raise RpcError("dummy", f"{method} while auto-battling")
+
+
+def _running(world: World, uid: int) -> dict[str, Any] | None:
     row = load(world, uid)
     if row is None or row["start_time"] == 0:
-        raise RpcError("fake", "no auto-battle running")
+        return None
     return row
+
+
+def _nothing_done(world: World, uid: int) -> dict[str, Any]:
+    """🧪 The answer when the client still shows a run the server has ended (its last wins came in one answer, or
+    its timer ran apart): rpcfw refused, which left the client's auto-battle window stuck. No wins, so the client
+    moves to its end screen."""
+    master = hero.master_row(world, uid)
+    return {"items": {"item": [], "bag": {}}, "last_atk_time": 0, "add_exp": 0, "experience": 0,
+            "exp": int(master["exp"]), "lv": int(master["level"]), "once_times": 0, "va_auto_atk_info": _empty_gains()}
 
 
 def _finished(world: World, row: dict[str, Any]) -> dict[str, Any] | None:
@@ -164,16 +206,14 @@ def _finished(world: World, row: dict[str, Any]) -> dict[str, Any] | None:
 
 def _due(row: dict[str, Any]) -> int:
     left = int(row["times"]) - int(row["annihilate"])
-    return min(left, (int(time.time()) - int(row["last_atk_time"])) // AUTO_ATTACK_TIME)
+    return min(left, (int(time.time()) - int(row["last_atk_time"]) + TIMER_SLACK) // AUTO_ATTACK_TIME)
 
 
 def attack_due(world: World, uid: int, login: bool = False) -> Any:
     """``AutoAtk::attackOnce``"""
     row = load(world, uid)
     if row is None or row["start_time"] == 0:
-        if login:
-            return "ok"
-        raise RpcError("fake", "no auto-battle running")
+        return "ok" if login else _nothing_done(world, uid)
     done = _finished(world, row)
     if done is not None:
         return done
@@ -199,6 +239,21 @@ def on_login(session: Session) -> None:
         result.update(copy_id=before["copy_id"], army_id=before["army_id"], start_time=before["start_time"],
                       times=before["times"], annihilate=before["annihilate"] + int(result.get("once_times", 0)))
     session.values[LOGIN_RESULT] = result
+
+
+def _sync_heroes(session: Session, result: Any) -> Any:
+    """🧪 After wins, ``sc.hero.updateProperty`` with the fighting heroes' level, experience and hp. The client's
+    auto-battle window adds ``once_times × add_exp`` to the heroes' experience but never raises their level
+    (``CopyOnHookProxy.addExpToHero``), so its experience bar stayed full and the level behind until the next login.
+    Sent after the answer (``flush_pushes``), so it replaces the client's own sum."""
+    if isinstance(result, dict) and int(result.get("once_times") or 0) > 0:
+        world, uid = session.world, _uid(session)
+        heroes = [hero.master_row(world, uid)] + [h for h in _formation_heroes(world, uid)
+                                                  if not hero.is_master_hero(int(h["htid"]))]
+        session.values.setdefault("push.pending", []).append((PUSH_HERO_PROPERTY, [
+            {"hid": int(h["hid"]), "exp": int(h["exp"]), "level": int(h["level"]), "curHp": int(h["curHp"])}
+            for h in heroes]))
+    return result
 
 
 # -- RPC methods ----------------------------------------------------------------------------------------------------
@@ -235,7 +290,7 @@ def get_auto_atk_info(session: Session) -> Any:
 
 @rpc("copy.attackOnce")
 def attack_once(session: Session, is_login: Any = False) -> Any:
-    return attack_due(session.world, _uid(session), bool(is_login))
+    return _sync_heroes(session, attack_due(session.world, _uid(session), bool(is_login)))
 
 
 @rpc("copy.cancelAutoAtk")
@@ -243,6 +298,8 @@ def cancel_auto_atk(session: Session) -> Any:
     """Stop, counting the wins due first."""
     world, uid = session.world, _uid(session)
     row = _running(world, uid)
+    if row is None:
+        return {"va_auto_atk_info": _empty_gains()}
     done = _finished(world, row)
     if done is not None:
         return done
@@ -255,13 +312,15 @@ def cancel_auto_atk(session: Session) -> Any:
     gathered = _stop(row)
     result.setdefault("va_auto_atk_info", gathered)
     _save(world, row)
-    return result
+    return _sync_heroes(session, result)
 
 
 @rpc("copy.attackOnceByGold")
 def attack_once_by_gold(session: Session) -> Any:
     world, uid = session.world, _uid(session)
     row = _running(world, uid)
+    if row is None:
+        return _nothing_done(world, uid)
     done = _finished(world, row)
     if done is not None:
         return done
@@ -269,13 +328,15 @@ def attack_once_by_gold(session: Session) -> Any:
         raise RpcError("fake", "not enough gold")
     result = _execute(world, uid, row, 1, AUTO_ATTACK_COIN)
     _save(world, row)
-    return result
+    return _sync_heroes(session, result)
 
 
 @rpc("copy.endAttackByGold")
 def end_attack_by_gold(session: Session) -> Any:
     world, uid = session.world, _uid(session)
     row = _running(world, uid)
+    if row is None:
+        return _nothing_done(world, uid)
     done = _finished(world, row)
     if done is not None:
         return done
@@ -284,7 +345,7 @@ def end_attack_by_gold(session: Session) -> Any:
         raise RpcError("fake", "not enough gold")
     result = _execute(world, uid, row, left, AUTO_ATTACK_COIN)
     _save(world, row)
-    return result
+    return _sync_heroes(session, result)
 
 
 @rpc("copy.checkWhenLogin")

@@ -6,9 +6,9 @@ its belly, experience and items and lets the player open its prize chests by sco
 fight: checks (execution, cooldown, quest, previous armies), the battle, then ``calculateFightRet``'s rewards.
 
 Ported: ``Copy`` / ``CopyLogic`` / ``MyCopy`` / ``CopyDao`` / ``EnCopy`` for single-player copies. Not ported: group
-battles (``createTeam``, ``joinTeam``, ``groupAttack``... they run through lcserver) and elite copies (auto-battle
-is in ``auto_atk.py``); refreshing armies (``CopyManager``, ``COPY_ACT``) exist in the code
-but the game data defines none, so there are never any.
+battles (``createTeam``, ``joinTeam``, ``groupAttack``... they run through lcserver). Elite copies are in
+``elitecopy.py``, the auto-battle in ``auto_atk.py``; refreshing armies (``CopyManager``, ``COPY_ACT``) exist in
+the code but the game data defines none, so there are never any.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from ..battle.hero import HeroCreature, user_formation
 from ..rpc import RpcError, Session, rpc
 from ..util import DAY_OFFSET, is_same_day
 from ..world import World
-from . import battle, hero, item, switch, task, user
+from . import achievements, battle, hero, item, switch, task, user
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,39 @@ COIN_TIME = 60  # seconds of fight cooldown one gold clears
 FORCE_FIGHT_COINS = 6
 CAN_NOT_REFIGHT = 1
 ARMY_TYPE_NML, ARMY_TYPE_NPC = 1, 2
+#: 🧪 Asked for: campaign monsters with a million hp or more fight with half of it. From copy 10's second army the
+#: data jumps from about 230,000 hp a monster to 10 million and more at the same level (Mr.9, army 915: 73 million
+#: in all), out of reach without an overpowered team.
+GIANT_HP, GIANT_HP_SCALE = 1_000_000, 0.5
+#: 🧪 Asked for ("use the hp from 2013 until the new maps; adjust their hp so a player at that level can defeat
+#: them"): campaigns 1-59 have 2013 monsters, whose hp ``legacy_stats.apply_monster_hp`` puts back. From campaign
+#: 60 on the monsters are newer than the 2013 copy, and the 2022 data gives them 0.9 to 2.1 billion hp. There, a
+#: monster fights with at most the 2013 hp curve extended to its level: the median 2013 campaign monster has
+#: 404,420 hp at level 117, and the 2013 medians grow 8.54 % a level from level 95 (fitted; bosses are no stronger
+#: per monster). That is 1.2 million at level 130, 6.2 million at 150, 21 million at 165; the 2022 data itself
+#: follows it again from campaign 135 (7 million at level 163). Monsters below the curve keep their hp, and the
+#: giant rule above applies only to the campaigns before 60.
+FIRST_NEW_COPY = 60
+CURVE_LEVEL, CURVE_HP, CURVE_GROWTH = 117, 404_420, 1.0854
+
+
+def curve_hp(level: int) -> float:
+    """The 2013 campaign hp curve at ``level`` (see ``FIRST_NEW_COPY``)."""
+    return float(CURVE_HP * CURVE_GROWTH ** (level - CURVE_LEVEL))
+
+
+def scale_campaign_monsters(copy_id: int, enemy: list[Any]) -> None:
+    """The campaign hp rules (``GIANT_HP``, ``FIRST_NEW_COPY``) on a formation's monsters, in place."""
+    for monster in enemy:
+        if monster is None:
+            continue
+        full = monster.max_hp()
+        if copy_id >= FIRST_NEW_COPY:
+            cap = curve_hp(monster.get_level())
+            if full > cap:
+                monster.hp_scale = cap / full
+        elif full >= GIANT_HP:
+            monster.hp_scale = GIANT_HP_SCALE
 REFRESH_ENEMY, NORMAL_ENEMY = 0, 1
 NORMAL_COPY = 0
 BELONG_GROUP = 2
@@ -71,6 +104,12 @@ def _values(value: Any) -> list[Any]:
     if isinstance(value, (list, tuple)):
         return list(value)
     return []
+
+
+def next_enemy(army: Mapping[str, Any]) -> int:
+    """``ARMY.next_enemies[0]``: the army that follows (0 for a copy's last one, whose field is empty)."""
+    following = _values(army["next_enemies"])
+    return _int(following[0]) if following else 0
 
 
 def _army(world: World, army_id: int) -> Mapping[str, Any]:
@@ -371,18 +410,24 @@ def is_copy_over(world: World, copies: Copies, copy_id: int) -> str:
         return "already"
     if copy is None or len(copy["va_copy_info"]["defeat_id_times"]) < _int(world.table("COPY")[copy_id]["enemy_num"]):
         return "no"
-    copies.add_score(copy_id, _int(world.table("COPY")[copy_id]["over_score"]))
+    achievements.notify(world, copies.uid, achievements.PASS_COPY, copy_id)
+    if copies.add_score(copy_id, _int(world.table("COPY")[copy_id]["over_score"])):
+        achievements.notify(world, copies.uid, achievements.GET_ALL_COPY_PRIZE, copy_id)
     copy["raid_times"] = int(copy["raid_times"]) + 1
     return "yes"
 
 
 def _open_after(world: World, uid: int, copies: Copies, enemy_id: int, first_time: bool) -> None:
-    """``needOpenNewCopies`` and ``needOpenNewActivityGroupEnemy``. Elite copies the army opens
-    (``EnEliteCopy::openNewEliteCopy``) are not ported."""
+    """``needOpenNewCopies`` (with the elite stages the army opens, ``EnEliteCopy::openNewEliteCopy``) and
+    ``needOpenNewActivityGroupEnemy``."""
+    from . import elitecopy
+
     for copy_id in _values(world.table("COPY")["enemy"].get(enemy_id)):
         if _int(copy_id):
             copies.add(_int(copy_id))
             copies.save(_int(copy_id))
+    for elite_id in elitecopy.opened_by(world, enemy_id):
+        elitecopy.open_new(world, uid, elite_id)
     if not first_time:
         return
     group_armies = world.table("GROUP_ARMY")
@@ -405,7 +450,7 @@ def _open_after(world: World, uid: int, copies: Copies, enemy_id: int, first_tim
 
 def _drop_items(world: World, uid: int, enemy_id: int, copy_id: int, passed: bool) -> dict[str, Any]:
     """``dropItems``: the army's drop tables (and the accepted quests' for it), the copy's items when passed, and
-    maybe a hero for the tavern. The chat announcements are not ported."""
+    maybe a hero for the tavern. rpcfw announced none of these (its copy-end line needs ``need_msg``, 0 here)."""
     from . import bag
 
     army = _army(world, enemy_id)
@@ -476,8 +521,10 @@ def _defeat_score(world: World, copies: Copies, copy_id: int, enemy_id: int, res
         if won:
             earned.append(prize_id)
             va["prize_ids"][prize_id] = True
-            copies.add_score(copy_id, _int(prize["score"]))
+            full = copies.add_score(copy_id, _int(prize["score"]))
             copies.save(copy_id)
+            if full:
+                achievements.notify(world, copies.uid, achievements.GET_ALL_COPY_PRIZE, copy_id)
     return earned
 
 
@@ -518,7 +565,13 @@ def _fight_result(session: Session, copies: Copies, copy_id: int, defeat_check: 
             from . import daytask
 
             daytask.notify(world, uid, daytask.BEAT_SUCCESS)
-            # Not ported: festival points and achievements.
+            from . import festival
+
+            festival.add_point(world, uid, festival.ELITE_COPY_ATK)
+            if appraisal == battle.APPRAISAL["SSS"]:
+                achievements.notify(world, uid, achievements.DEFEATE_ENEMY_SSS, enemy_id)
+            if appraisal <= battle.APPRAISAL["S"]:
+                achievements.notify(world, uid, achievements.DEFEATE_ENEMY_S_TIMES, enemy_id, 1)
             rp_id = _refresh_point(session, world, enemy_id)
             if defeat_check["ret"] == "user_ok":
                 _add_user_kill(world, uid, enemy_id, rp_id)
@@ -536,6 +589,8 @@ def _fight_result(session: Session, copies: Copies, copy_id: int, defeat_check: 
                 assert copy is not None
                 va = copy["va_copy_info"]
                 va["defeat_id_times"][enemy_id] = int(va["defeat_id_times"].get(enemy_id, 0)) + 1  # addKillNum
+                achievements.notify(world, uid, achievements.DEFEATE_ENEMY_TIMES, enemy_id,
+                                    va["defeat_id_times"][enemy_id])
                 va["progress"].pop(enemy_id, None)  # saveProgress
                 for following in _values(army["next_enemies"]):
                     va["progress"][_int(following)] = _int(following)
@@ -837,6 +892,7 @@ def attack(session: Session, copy_id: Any, enemy_id: Any, npc_team_id: Any = Non
     else:
         raise RpcError("fake", f"army {enemy_id} cannot be fought this way")
     enemy = creature.boss_formation(world.store, team_id)
+    scale_campaign_monsters(copy_id, enemy)
     try:
         with world.database.transaction():  # a refused fight changes nothing (rpcfw never saved the refill)
             checked = _check_formation(world, fighters, army_type, npc_team)
@@ -873,9 +929,12 @@ def attack(session: Session, copy_id: Any, enemy_id: Any, npc_team_id: Any = Non
     if battle.APPRAISAL[server["appraisal"]] <= battle.APPRAISAL["D"]:
         if _first_down(world, uid, enemy_id, int(server["brid"])):
             battle.set_permanent(world, int(server["brid"]))
+            achievements.notify(world, uid, achievements.DEFEAT_ARMY_NO_1, enemy_id)
         if first_time and _int(army["refresh_army"]) == NORMAL_ENEMY:
             _save_replay(world, uid, enemy_id, int(fields["group_id"]), int(server["brid"]))
-    # Not ported: the achievements for first downs and losses.
+    else:
+        achievements.notify(world, uid, achievements.DEFEAT_ARMY_LOSE, enemy_id, 1)
+        achievements.notify(world, uid, achievements.LOSE_ENEMY_TIMES, 1)
     reward = dict(server["reward"])
     prize_ids = reward.pop("prizes")
     reward["equip"] = {k: v for k, v in reward["equip"].items() if k != "item"}

@@ -2,7 +2,7 @@
 
 Enhancing (``reinforce``) raises an equipment's ``reinforce_level`` by one, up to the main character's level (and
 200), for the belly of ``REINFORCEFEE[template.reinforce_fee][level + 1]``. Every attempt adds the item's
-``reinforce_inc_time`` (default 60 s) to a cooldown; once the cooldown is 600 s or more ahead the forge freezes
+``reinforce_inc_time`` (default 60 s) to a cooldown; at 24 hours (🧪; rpcfw 600 s) or more ahead the forge freezes
 until it runs out (or gold clears it: one gold per started minute). An attempt succeeds with the server-wide
 probability (83-100 %, drifting every 30 minutes); always while the character is new (switch 11 closed), after
 ``openMaxProbability``, or when paying gold for the missing percent (``special``, at most 15 gold).
@@ -10,9 +10,8 @@ probability (83-100 %, drifting every 30 minutes); always while the character is
 The equipment's stats grow with its level in ``item.arm_stats``.
 
 Ported: ``reinforce``, ``weakening``, ``getReinforceCD``, ``resetReinforceTime``, ``getReinforceProbability``,
-``openMaxProbability``, potential refining (``randRefresh``, ``fixedRefresh`` and their ``*Affirm``). Not ported
-yet: gems (fuse, enchase, split, compose), potential transfer,
-gilding, ship equipment, devil fruits and elements.
+``openMaxProbability``, potential refining (``randRefresh``, ``fixedRefresh`` and their ``*Affirm``). Gems, gilding,
+devil fruits, elements and the rest live in their own modules (``gems``, ``daimon_apple``, ``elementsys``...).
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ from typing import Any
 
 from ..rpc import RpcError, Session, rpc
 from ..world import World
+from . import active
 from .bag import _failing_returns as bag_failing_returns
 
 TABLE = "t_forge"
@@ -33,13 +33,15 @@ SWITCH_REINFORCE, SWITCH_FUNCTION_CHANGE = 2, 11
 #: ``ForgeDef`` / ``ForgeConfig``
 MAX_PROBABILITY, MIN_PROBABILITY = 100, 50
 DIRECTION_MINUS, DIRECTION_PLUS = 0, 1
+ARM_TYPE_ARM = 1  # ItemDef::ITEM_ARM_ARM: a weapon or armour piece (not a boat or pet arm)
 INIT_PROBABILITY = (83, 95)
 RAND_PROBABILITY = (5, 10)
 MINUS_PROBABILITY, PLUS_PROBABILITY = 95, 83
 REFRESH_PROBABILITY = 1800
 RESET_SECOND = 60
 MAX_LEVEL = 200
-FREEZE_TIME = 600
+#: 🧪 the cooldown that stops reinforcing: 24 hours (the user's request; rpcfw ``FREEZE_TIME`` 600, 10 minutes)
+FREEZE_TIME = 86400
 GOLD_MAX = 15
 INC_TIME = 60
 WEAKENING_ALLOWED = (1, 10)
@@ -188,12 +190,26 @@ def reinforce(world: World, uid: int, item_id: int, special: bool, now: int | No
         if until - now >= FREEZE_TIME:
             values["reinforce_freeze"] = 1
         world.database.update(TABLE, values, [("uid", "=", uid)])
+        info.update(values)
         task.notify_operate(world, uid, task.OPERATE_REINFORCE)
         from . import daytask
 
         daytask.notify(world, uid, daytask.REINFORCE)
-    # Not ported: activity, festival points, achievements.
-    # rpcfw answers with the cooldown read before this attempt (its m_info is not updated).
+        active.add_times(world, uid, active.REINFORCE)
+        from . import festival
+
+        festival.add_ex_point(world, uid, festival.EX_REINFORCE)
+        if success:
+            from . import achievements
+
+            achievements.notify(world, uid, achievements.ITEM_REFORCE_LEVEL, level + 1)
+            achievements.notify(world, uid, achievements.REFORCE_OK_TIMES, 1)
+            if int(item.attr(world, template_id, "arm_type") or 0) == ARM_TYPE_ARM:
+                achievements.notify(world, uid, achievements.REFORCE_ARM_COLOR_TIMES,
+                                    int(item.attr(world, template_id, "item_quality")), level + 1)
+    # 🧪 The cooldown after this attempt. rpcfw answered the one read before it (its m_info was not updated), so the
+    # client missed the freeze, sent the next attempt anyway and showed the refusal as "level over the limit"
+    # (``Strengthen.68``) instead of its window offering to clear the cooldown with gold.
     return {"reinforce_success": success, "reinforce_time": int(info["reinforce_time"]),
             "reinforce_freeze": int(info["reinforce_freeze"]), "reinforce_items": bag.Bag(world, uid).update()}
 
@@ -202,13 +218,58 @@ class _Refused(Exception):
     pass
 
 
+#: 🧪 ``special`` sent by the patched client's "Max" button (``client_patches``): reinforce up to the main
+#: character's level
+SPECIAL_TO_MAX = -1
+
+
+def reinforce_to_max(world: World, uid: int, item_id: int, rng: random.Random | None = None) -> Any:
+    """🧪 Invented (the user's request): plain attempts one after another until the equipment reaches the main
+    character's level, the belly runs out or the cooldown freezes. Answers the last attempt with
+    ``reinforce_success`` (any attempt succeeded) and ``pk_level``: the level the client must show before it adds
+    its usual one for a success (``StrengthenProxy.onGetData``, patched)."""
+    from . import item, user
+
+    last: Any = []
+    succeeded = False
+    for _ in range(MAX_LEVEL):
+        attempt: Any = reinforce(world, uid, item_id, False, rng=rng)
+        if not attempt:
+            break
+        last, succeeded = attempt, succeeded or bool(attempt["reinforce_success"])
+        row = item.get(world, item_id)
+        level = int(dict((row or {}).get("va_item_text") or {}).get("reinforce_level") or 0)
+        if attempt["reinforce_freeze"] or level >= min(user.master_level(world, uid), MAX_LEVEL):
+            break
+    if not last:
+        return []
+    row = item.get(world, item_id)
+    level = int(dict((row or {}).get("va_item_text") or {}).get("reinforce_level") or 0)
+    return {**last, "reinforce_success": succeeded, "pk_level": level - 1 if succeeded else level}
+
+
 @rpc("forge.reinforce")
 def rpc_reinforce(session: Session, item_id: Any, special: Any = False) -> Any:
     assert session.uid is not None
     try:
+        if _int_or_zero(special) == SPECIAL_TO_MAX:
+            result = reinforce_to_max(session.world, session.uid, int(item_id))
+            if result:  # the client took off one attempt's belly and added a gold: the real amounts
+                from . import city, user
+
+                fields = user.get_fields(session.world, session.uid, ["gold_num", "belly_num"])
+                city._send(session, session, "re.user.updateUser", {k: int(v) for k, v in fields.items()})
+            return result
         return reinforce(session.world, session.uid, int(item_id), bool(special))
     except _Refused:
         return []
+
+
+def _int_or_zero(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 @rpc("forge.weakening")
@@ -584,3 +645,107 @@ def potentiality_transfer(session: Session, src_item_id: Any, target_item_id: An
     rows = [item.get(world, i) for i in (src_id, target_id)]
     return {"transfer_success": True, "items": {int(r["item_id"]): item.info(world, r) for r in rows if r},
             "bag_info": the_bag.update() if kind == PTRANSFER_ITEM else []}
+
+
+# -- gilding (switch 48) and devil fruit evolution ---------------------------------------------------------------------
+#: ``Forge::gild``: the gilding stone, the cap (fixed in rpcfw), and the fruit's gild key in its item text
+GILD_STONE, MAX_GILD_LEVEL, SWITCH_CRYSTAL, FRUIT_GILD = 120015, 20, 48, "evo_level"
+
+
+def _gild_costs(world: World, template_id: int) -> Any:
+    """``ArmItem::gildReq``: ``EQUIP_GILD_COST[gilding_id]``: level -> (stones, belly), and 0 -> the ungild gold."""
+    from . import item
+
+    costs = world.table("EQUIP_GILD_COST").get(int(item.attr(world, template_id, "gilding_id") or 0))
+    if not costs:
+        raise RpcError("fake", f"item {template_id} cannot be gilded")
+    return costs
+
+
+@rpc("forge.gild")
+@bag_failing_returns(lambda: {"gild_success": False})
+def gild(session: Session, item_id: Any) -> Any:
+    """One gilding level for an equipment: ``GILD_STONE`` stones and belly."""
+    from . import bag, item, switch, user
+
+    world, uid = session.world, session.uid
+    assert uid is not None
+    if not switch.is_open(world, uid, SWITCH_CRYSTAL):
+        return []
+    arm = _arm(world, uid, int(item_id))
+    if arm is None:
+        return []
+    text = dict(arm["va_item_text"] or {})
+    level = int(text.get("gildlevel") or 0)
+    if level >= MAX_GILD_LEVEL:
+        return {"gild_success": False}
+    cost = _gild_costs(world, int(arm["item_template_id"]))[level + 1]
+    the_bag = bag.Bag(world, uid)
+    if not the_bag.delete_by_template(GILD_STONE, int(cost[0])) or not user.add_resource(
+            world, uid, "belly_num", -int(cost[1])):
+        raise bag._Failed
+    text["gildlevel"] = level + 1
+    item.set_text(world, int(arm["item_id"]), text)
+    return {"gild_success": True, "baginfo": the_bag.update()}
+
+
+@rpc("forge.unGild")
+@bag_failing_returns(lambda: {"ungild_success": False})
+def ungild(session: Session, item_id: Any) -> Any:
+    """Take an equipment's gilding off for gold (``EQUIP_GILD_COST[id][0]``); its stones come back."""
+    from . import bag, item, user
+
+    world, uid = session.world, session.uid
+    assert uid is not None
+    arm = _arm(world, uid, int(item_id))
+    if arm is None:  # 🧪 rpcfw ungilded anyone's item
+        return {"ungild_success": False}
+    text = dict(arm["va_item_text"] or {})
+    level = int(text.get("gildlevel") or 0)
+    costs = _gild_costs(world, int(arm["item_template_id"]))
+    stones = sum(int(costs[lv][0]) for lv in range(1, level + 1))
+    the_bag = bag.Bag(world, uid)
+    if (stones and not the_bag.add_by_template(GILD_STONE, stones)) or not user.add_resource(
+            world, uid, "gold_num", -int(costs[0])):
+        raise bag._Failed
+    text["gildlevel"] = 0
+    item.set_text(world, int(arm["item_id"]), text)
+    return {"ungild_success": True, "baginfo": the_bag.update()}
+
+
+@rpc("forge.demonEvoPanel")
+def demon_evo_panel(session: Session) -> int:
+    from . import apple_factory
+
+    assert session.uid is not None
+    return int(apple_factory.load(session.world, session.uid)["demon_kernel"])
+
+
+@rpc("forge.demonEvoUp")
+def demon_evo_up(session: Session, item_id: Any) -> dict[str, Any]:
+    """One evolution level for a devil fruit, for ``fine_cost[level]`` demon kernels."""
+    from . import apple_factory, item
+
+    world, uid = session.world, session.uid
+    assert uid is not None
+    refused: dict[str, Any] = {"gild_success": False}
+    row = item.get(world, int(item_id)) if item_belongs_to(world, uid, int(item_id)) else None
+    if row is None or item.item_type(world, int(row["item_template_id"])) != item.DAIMONAPPLE:
+        return refused
+    text = dict(row["va_item_text"] or {})
+    level = int(text.get(FRUIT_GILD) or 0)
+    costs = {int(k): int(v) for k, v in dict(item.attr(world, int(row["item_template_id"]), "fine_cost") or {}).items()}
+    kernel = int(apple_factory.load(world, uid)["demon_kernel"])
+    if level >= MAX_GILD_LEVEL or level not in costs or kernel < costs[level]:  # 🧪 rpcfw let the kernels go below 0
+        return refused
+    apple_factory.update(world, uid, kernel=kernel - costs[level])
+    text[FRUIT_GILD] = level + 1
+    item.set_text(world, int(row["item_id"]), text)
+    return {"gild_success": True, "demon_kernel": kernel - costs[level]}
+
+
+@rpc("forge.reinforceBoatArm")
+def reinforce_boat_arm(session: Session, item_id: Any, items: Any = None) -> list[Any]:
+    """Ship equipment is never reinforced: rpcfw's ``reinforceBoatArm`` calls ``canReinforce``, which ship items
+    lack (a fatal error); refused, as its other refusals, with an empty array."""
+    return []

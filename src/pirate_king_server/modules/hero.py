@@ -236,6 +236,10 @@ def add_new_hero_to_pub(world: World, uid: int, htid: int) -> bool:
     va_user = dict(user.get_fields(world, uid, ["va_user"])["va_user"] or {})
     va_user["heroes"] = [*va_user.get("heroes", []), htid]
     world.database.update("t_user", {"va_user": va_user}, [("uid", "=", uid)])
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.MAX_HEROS, len(va_user["heroes"]))
+    achievements.notify(world, uid, achievements.OWN_HERO, htid)
     return True
 
 
@@ -290,7 +294,8 @@ def get_recruit_heroes(session: Session, uid: Any = 0) -> list[dict[str, Any]]:
             if changed:
                 save(world, row)
         else:
-            hero["maxHp"] = max_hp(world, row)  # rpcfw also sends the three base stats here (not ported)
+            hero.update(san_wei(world, row))
+            hero["maxHp"] = max_hp(world, row)
         if is_master_hero(int(row["htid"])):
             master = {k: v for k, v in va.get("master", {}).items() if k not in ("using_skill_time", "using_skill_num")}
             hero.update(master)
@@ -309,6 +314,21 @@ def get_recruit_heroes(session: Session, uid: Any = 0) -> list[dict[str, Any]]:
         hero["va_hero"] = out_va
         result.append(hero)
     return result
+
+
+def san_wei(world: World, row: dict[str, Any]) -> dict[str, float]:
+    """``OtherHeroObj::getSanWei`` as ``getRecruitHeroes`` shows another player's hero: strength, agility and
+    intelligence (divided by 100) and what rebirths add to them."""
+    from ..battle import creature
+    from ..battle.hero import HeroCreature
+
+    nude = HeroCreature(world, row)._nude()
+    stg, agile, itg = HeroCreature.sanwei(nude)
+    rebirth = nude.get(202, 0.0)
+    return {"stg": stg / 100, "agile": agile / 100, "itg": itg / 100,
+            "stgAdd": rebirth * nude.get(creature.STG_REBIRTH, 0.0) / 100,
+            "agileAdd": nude.get(creature.AGL_REBIRTH, 0.0) * rebirth / 100,
+            "itgAdd": rebirth * nude.get(creature.ITG_REBIRTH, 0.0) / 100}
 
 
 @rpc("hero.getPubHeroes")
@@ -359,7 +379,9 @@ def get_hero_by_hid(session: Session, uid: Any, hid: Any) -> dict[str, Any]:
         hero["name"] = user.get_fields(world, uid, ["uname"])["uname"]
         hero["using_skill"] = master.get("using_skill", 0)
         hero["transfer_num"] = master.get("transfer_num", 0)
-        hero["talent_ast_id"] = 0  # Astrolabe::getCurTalentAstId: astrolabe not ported
+        from . import astrolabe
+
+        hero["talent_ast_id"] = astrolabe.current_talent_id(world, uid)
     return _public(hero)
 
 
@@ -576,6 +598,9 @@ def add_arming(session: Session, hid: Any, pos: Any, item_id: Any) -> dict[str, 
     if result["add_success"]:
         assert session.uid is not None
         task.notify_operate(session.world, session.uid, task.OPERATE_ARMING)
+        from . import achievements
+
+        achievements.notify(session.world, session.uid, achievements.HERO_ITEM_COLOR, int(hid))
     return result
 
 
@@ -636,7 +661,13 @@ def move_arming(session: Session, src_hid: Any, des_hid: Any, pos: Any) -> bool:
     assert uid is not None
     if _int_keys(own_recruited(world, uid, int(src_hid))["va_hero"]["arming"]).get(int(pos), NO_ITEM) == NO_ITEM:
         return False
-    return _move_or_rollback(session, "arming", src_hid, des_hid, [int(pos)])
+    if not _move_or_rollback(session, "arming", src_hid, des_hid, [int(pos)]):
+        return False
+    from . import achievements
+
+    for hid in (src_hid, des_hid):
+        achievements.notify(world, uid, achievements.HERO_ITEM_COLOR, int(hid))
+    return True
 
 
 #: ``ElementDef::$ELEMENT_POSITIONS`` (position n takes element type n); ``SwitchDef::ELEMENT``
@@ -758,6 +789,9 @@ def rebirth(session: Session, htid: Any) -> dict[str, Any]:
     from . import user
 
     add_exp(world, row, extra, user.master_level(world, uid))
+    from . import achievements
+
+    achievements.notify(world, uid, achievements.HERO_REBIRTH, row["rebirthNum"])
     return {"grid": the_bag.update(), "ret": "ok"}
 
 
@@ -770,7 +804,7 @@ CREATURE_EXP_ID = 11
 
 def add_exp(world: World, row: dict[str, Any], num: int, master_level: int) -> bool:
     """``HeroObj::addExp`` (and ``MasterHeroObj``'s ``all_exp`` bookkeeping); saves the hero. Returns whether the
-    level changed. Not ported: the blood package refill on the main character's level-up."""
+    level changed. The main character's level-up fills the blood package (``fullBloodPackage``)."""
     master = is_master_hero(int(row["htid"]))
     max_level = MASTER_MAX_LEVEL if master else min(master_level, HERO_MAX_LEVEL)
     if int(row["level"]) >= max_level:
@@ -794,11 +828,25 @@ def add_exp(world: World, row: dict[str, Any], num: int, master_level: int) -> b
             row["exp"] = 0
         row["curHp"] = max_hp(world, row)
     save(world, row)
-    if master and level != old_level:
-        from . import practice, sci_tech
+    from . import achievements
 
+    if master and level != old_level:
+        from . import practice, sci_tech, talks, user
+
+        user.full_blood_package(world, int(row["uid"]))  # MasterHeroObj::levelChange
+        talks.open_window(world, int(row["uid"]), level)
         sci_tech.open_new(world, int(row["uid"]), level)
         practice.on_master_level(world, int(row["uid"]), level)
+        achievements.notify(world, int(row["uid"]), achievements.LEVEL, level)
+    if level != old_level:
+        from . import task
+
+        # HeroObj::addExp: TaskNotify::heroUpgrade, and userLevelChange for the main character
+        task.notify_hero_upgrade(world, int(row["uid"]))
+        if master:
+            task.notify_level_change(world, int(row["uid"]))
+        achievements.notify(world, int(row["uid"]), achievements.HEROS_LEVEL, level)
+        achievements.notify(world, int(row["uid"]), achievements.HERO_LEVEL, int(row["htid"]), level)
     return level != old_level
 
 
@@ -941,6 +989,50 @@ def master_learn_skill(session: Session, skill_id: Any) -> str:
     save(world, row)
     task.notify_operate(world, uid, OPERATE_LEARN_SKILL)
     return "ok"
+
+
+#: ``CreatureInfoKey::good_will_skill``: goodwill level -> {main character htid: skill}
+CREATURE_GOOD_WILL_SKILL = 127
+
+
+def goodwill_skills(world: World, row: dict[str, Any], master_htid: int) -> list[int]:
+    """``OtherHeroObj::canLearnedGoodwillSkill``: the rage skills the main character may learn from this hero at its
+    goodwill level."""
+    level = int((row["va_hero"].get("goodwill") or {}).get("level") or 0)
+    result = []
+    table = world.table("CREATURES")[int(row["htid"])].get(CREATURE_GOOD_WILL_SKILL) or {}
+    for need, skills in sorted(table.items()):
+        if level < int(need):
+            break
+        skill = (skills or {}).get(master_htid)
+        if skill:
+            result.append(int(skill))
+    return result
+
+
+@rpc("hero.masterLearnSkillFromOther")
+def master_learn_skill_from_other(session: Session, hid: Any, skill_id: Any) -> dict[str, str]:
+    """``MasterHeroObj::learnSkillFromOther``: learn a crewmate's goodwill skill, free."""
+    from . import achievements, switch
+
+    world, uid, skill = session.world, session.uid, int(skill_id)
+    assert uid is not None
+    if not switch.is_open(world, uid, SWITCH_TRANSFER):
+        raise RpcError("fake", "job change is not open")
+    row = _master(session)
+    if int(hid) == int(row["hid"]):
+        raise RpcError("fake", "the main character cannot teach itself")
+    teacher = own_recruited(world, uid, int(hid))
+    if skill not in goodwill_skills(world, teacher, int(row["htid"])):
+        raise RpcError("fake", f"hero {hid} cannot teach skill {skill}")
+    master = row["va_hero"]["master"]
+    learned = [int(s) for s in master.get("learned_rage_skills", [])]
+    if skill in learned:
+        raise RpcError("fake", f"skill {skill} already learned")
+    master["learned_rage_skills"] = [*learned, skill]
+    save(world, row)
+    achievements.notify(world, uid, achievements.LEARN_GOOD_WILL_SKILL_NUM, 1)
+    return {"ret": "ok"}
 
 
 @rpc("hero.masterUsingSkill")

@@ -15,6 +15,14 @@ from ..rpc import Request, RpcError, Session, dispatch, flush_pushes
 from ..world import World
 
 log = logging.getLogger(__name__)
+#: Every request, its answer and every push, whatever the log level (``logs/requests.log`` when the server runs).
+traffic = logging.getLogger("pirate_king_server.requests")
+TRAFFIC_LIMIT = 4000
+
+
+def _short(value: Any) -> str:
+    text = repr(value)
+    return text if len(text) <= TRAFFIC_LIMIT else f"{text[:TRAFFIC_LIMIT]}... ({len(text)} chars)"
 
 #: ``max_request_size`` in the lcserver config.
 MAX_REQUEST_SIZE = 1024000
@@ -43,6 +51,7 @@ class Connection:
 
     async def push(self, callback_name: str, ret: Any) -> None:
         """Send a server-initiated message (rpcfw's ``RPCContext::sendMsg``) to this client."""
+        traffic.info("%s uid=%s PUSH %s %s", self.peer, self.session.uid, callback_name, _short(ret))
         self._send([{"err": "ok", "callback": {"callbackName": callback_name}, "ret": ret}])
         await self.writer.drain()
 
@@ -102,6 +111,7 @@ class Connection:
             return False
 
         keep_open = True
+        traffic.info("%s uid=%s CALL %s %s", self.peer, self.session.uid, request.method, _short(request.args))
         try:
             ret = await dispatch(self.session, request)
             response: dict[str, Any] = {"err": "ok", "callback": request.callback, "ret": ret}
@@ -120,6 +130,8 @@ class Connection:
         else:
             log.debug("%s: %s%r -> ok", self.peer, request.method, tuple(request.args))
 
+        traffic.info("%s uid=%s REPLY %s err=%s %s", self.peer, self.session.uid, request.method, response["err"],
+                     _short(response.get("ret")))
         self._send([response])
         await self.writer.drain()
         if keep_open:

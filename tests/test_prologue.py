@@ -95,9 +95,10 @@ async def test_prologue(world: World) -> None:
 
 
 def test_creature_stats(world: World) -> None:
-    """The server uses the 2022 creature stats; the 2013 ones only with ``PK_LEGACY_STATS=1`` (docs/progress.md)."""
+    """The server uses the 2022 creature stats, but monsters' base hp from 2013 where 2022 raised it (the prologue
+    Marine 1000112: 185, not 50,000); every 2013 stat only with ``PK_LEGACY_STATS=1`` (docs/progress.md)."""
     creatures = world.table("CREATURES")
-    assert creatures[1000112][24] == 50000
+    assert creatures[1000112][24] == 185
     data = GAME_ROOT / "rpcfw" / "data"
     old = legacy_stats.load(data / "btscache" / "CREATURES.php")
     assert int(old[1000112][24]) == 185

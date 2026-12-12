@@ -1,0 +1,347 @@
+; Pirate King emulator client patch: the town's event icon bar (top right). Its hide/show button now switches
+; between all icons and the main ones only (daily activities, tasks, sign-in, arena and its prize, gems, gear,
+; VIP salary, compensation, gift package, soul, All Blue, tower, element system, resource battle, guild war,
+; mining, week card); the original hid every icon and only offered it from level 80 (usable from 100).
+; The full list and its effects stay on showArrBtn (pkFx, pkW) so the button can lay it out again.
+method
+name null
+param QName(PackageNamespace(""),"Array")
+param QName(PackageNamespace(""),"Array")
+param QName(PackageNamespace(""),"Number")
+returns QName(PackageNamespace(""),"void")
+
+body
+maxstack 20
+localcount 14
+initscopedepth 10
+maxscopedepth 11
+
+code
+getlocal0
+pushscope
+pushnan
+setlocal 6
+pushnull
+coerce QName(PackageNamespace("flash.display"),"DisplayObject")
+setlocal 8
+pushbyte 0
+setlocal 9
+getlocal0
+getlocal1
+initproperty QName(PrivateNamespace(null,"594"),"showArrBtn")
+getlocal1
+getlocal2
+setproperty QName(PackageNamespace(""),"pkFx")
+getlocal1
+getlocal3
+setproperty QName(PackageNamespace(""),"pkW")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"isShow")
+iftrue pkall
+newarray 0
+setlocal 10
+newarray 0
+setlocal 11
+getlocal0
+getproperty QName(PackageNamespace(""),"activityBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"dailyTaskBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_daySign")
+getlocal0
+getproperty QName(PackageNamespace(""),"battleAreaBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_receiveBattlePrize")
+getlocal0
+getproperty QName(PackageNamespace(""),"stoneBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"equipmentBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_VipSalary")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_compensate")
+getlocal0
+getproperty QName(PackageNamespace(""),"sp_package")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_soul")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_AllBlue")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_Push")
+getlocal0
+getproperty QName(PackageNamespace(""),"pushCopyMatch")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_elementSysBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_worldSourcebattle")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_guildWar")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_mining")
+getlocal0
+getproperty QName(PackageNamespace(""),"btn_weekCard")
+newarray 19
+setlocal 12
+pushbyte 0
+setlocal 13
+pkloop:
+label
+getlocal 13
+getlocal1
+getproperty QName(PackageNamespace(""),"length")
+ifnlt pkdone
+getlocal 12
+getlocal1
+getlocal 13
+getproperty MultinameL([PackageNamespace("")])
+callproperty QName(PackageNamespace(""),"indexOf"), 1
+pushbyte 0
+iflt pknext
+getlocal 10
+getlocal1
+getlocal 13
+getproperty MultinameL([PackageNamespace("")])
+callpropvoid QName(PackageNamespace(""),"push"), 1
+getlocal 11
+getlocal2
+getlocal 13
+getproperty MultinameL([PackageNamespace("")])
+callpropvoid QName(PackageNamespace(""),"push"), 1
+pknext:
+inclocal_i 13
+jump pkloop
+pkdone:
+getlocal 10
+coerce QName(PackageNamespace(""),"Array")
+setlocal1
+getlocal 11
+coerce QName(PackageNamespace(""),"Array")
+setlocal2
+pkall:
+pushbyte 0
+convert_d
+setlocal 4
+pushbyte 0
+convert_u
+setlocal 5
+jump ofs002c
+ofs0021:
+label
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"s")
+pushbyte 0
+callpropvoid QName(PackageNamespace(""),"removeChildAt"), 1
+ofs002c:
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"s")
+getproperty QName(PackageNamespace(""),"numChildren")
+iftrue ofs0021
+pushbyte 0
+setlocal 7
+jump ofs00c7
+ofs0040:
+label
+getlocal1
+getlocal 7
+getproperty MultinameL([PackageNamespace(""),PrivateNamespace(null,"592"),PrivateNamespace(null,"594"),PackageNamespace("game.modules.mainUI.view"),PackageInternalNs("game.modules.mainUI.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.mainUI.view:SpecialButtonModule"),StaticProtectedNs("game.modules.mainUI.view:SpecialButtonModule"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlex QName(PackageNamespace("flash.display"),"DisplayObject")
+astypelate
+coerce QName(PackageNamespace("flash.display"),"DisplayObject")
+setlocal 8
+getlex QName(PackageNamespace(""),"Math")
+getlocal 4
+callproperty QName(PackageNamespace(""),"abs"), 1
+getlocal 8
+getproperty QName(PackageNamespace(""),"width")
+add
+getlocal3
+ifngt ofs006f
+getlocal 5
+increment
+convert_u
+setlocal 5
+pushbyte 0
+convert_d
+setlocal 4
+ofs006f:
+getlocal2
+getlocal 7
+getproperty MultinameL([PackageNamespace(""),PrivateNamespace(null,"592"),PrivateNamespace(null,"594"),PackageNamespace("game.modules.mainUI.view"),PackageInternalNs("game.modules.mainUI.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.mainUI.view:SpecialButtonModule"),StaticProtectedNs("game.modules.mainUI.view:SpecialButtonModule"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+iffalse ofs0089
+getlocal0
+getlocal 8
+getlex QName(PackageNamespace("game.modules.mainUI.component"),"SpecialImgButton")
+astypelate
+callpropvoid QName(PrivateNamespace(null,"594"),"showRuningEffect"), 1
+jump ofs0094
+ofs0089:
+getlocal0
+getlocal 8
+getlex QName(PackageNamespace("game.modules.mainUI.component"),"SpecialImgButton")
+astypelate
+callpropvoid QName(PrivateNamespace(null,"594"),"hideEffect"), 1
+ofs0094:
+getlocal 4
+getlocal 8
+getproperty QName(PackageNamespace(""),"width")
+subtract
+convert_d
+setlocal 4
+getlocal 8
+getlocal 4
+setproperty QName(PackageNamespace(""),"x")
+getlocal 8
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"curY")
+pushbyte 70
+getlocal 5
+multiply
+add
+getlocal 8
+getproperty QName(PackageNamespace(""),"height")
+subtract
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"s")
+getlocal 8
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+inclocal_i 7
+ofs00c7:
+getlocal 7
+getlocal1
+getproperty QName(PackageNamespace(""),"length")
+iflt ofs0040
+getlocal0
+getproperty QName(PackageNamespace(""),"isShowFishImg")
+iffalse ofs00e3
+getlocal0
+callpropvoid QName(PackageNamespace(""),"showFishMature"), 0
+jump ofs00e8
+ofs00e3:
+getlocal0
+callpropvoid QName(PackageNamespace(""),"hideFishMature"), 0
+ofs00e8:
+getlocal0
+getproperty QName(PackageNamespace(""),"idNpcTip")
+iffalse ofs00f9
+getlocal0
+callpropvoid QName(PackageNamespace(""),"showNpcTip"), 0
+jump ofs00fe
+ofs00f9:
+getlocal0
+callpropvoid QName(PackageNamespace(""),"hideNpcTip"), 0
+ofs00fe:
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"groupData")
+getproperty QName(PackageNamespace(""),"available")
+iffalse ofs0212
+getlex QName(PackageNamespace("game.data"),"MainData")
+callproperty QName(PackageNamespace(""),"getInstance"), 0
+getproperty QName(PackageNamespace(""),"groupData")
+getproperty QName(PackageNamespace(""),"roleModle")
+getproperty QName(PackageNamespace(""),"level")
+convert_i
+dup
+setlocal 9
+pushbyte 0
+ifnlt ofs013f
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+pushfalse
+setproperty QName(PackageNamespace(""),"visible")
+jump ofs0212
+ofs013f:
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"isShow")
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"isShow")
+not
+setproperty QName(PackageNamespace(""),"visible")
+getlocal 9
+pushbyte 0
+ifnlt ofs01cc
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"enbaleFilter")
+newarray 1
+setproperty QName(PackageNamespace(""),"filters")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"enbaleFilter")
+newarray 1
+setproperty QName(PackageNamespace(""),"filters")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"hidePanel_Handler")
+callpropvoid QName(PackageNamespace(""),"removeEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showPanel_Handler")
+callpropvoid QName(PackageNamespace(""),"removeEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hireHero.64"
+callproperty QName(PackageNamespace(""),"getString"), 1
+callpropvoid QName(PackageNamespace(""),"setToolTip"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "hireHero.64"
+callproperty QName(PackageNamespace(""),"getString"), 1
+callpropvoid QName(PackageNamespace(""),"setToolTip"), 1
+jump ofs0212
+ofs01cc:
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+newarray 0
+setproperty QName(PackageNamespace(""),"filters")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+newarray 0
+setproperty QName(PackageNamespace(""),"filters")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"hidePanel_Handler")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"showPanel_Handler")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_open")
+pushstring "Show all events"
+callpropvoid QName(PackageNamespace(""),"setToolTip"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"594"),"btn_hide")
+pushstring "Show only the main events"
+callpropvoid QName(PackageNamespace(""),"setToolTip"), 1
+ofs0212:
+returnvoid
+end ; code
+end ; body
+end ; method

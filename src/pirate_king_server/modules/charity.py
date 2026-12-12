@@ -4,17 +4,19 @@
 * Prestige salary (``fetchPresigeSalary``): once a game day, belly by prestige (``PRESTIGE_SALARY``: the first tier
   whose ``next_exp`` is above the character's prestige).
 * Bounty salary (``AchievementsLogic::fetchSalary``, part of ``onClicktoFetchSalary``): once a game day, belly by
-  bounty points (``SALARY``). Achievements are not ported, so the points are 0: the first tier.
+  bounty points (``SALARY``: the achievements' points × 10,000).
 * Recharge chests (``fetchCharity``): 8 chests for 100,000 to 999,999 gold charged in all (``t_bbpay_gold``), each
   once (bits of ``prize_id``). They are open for 30 days from ``CHARGING_REWARD.all_start_time``, which this server
   set to 2099, so always.
 
-As in rpcfw, the prizes' "experience per level" pays belly (``fetchPrize`` added ``experience_lv`` to belly). Not
-ported: the chat announcements, the daily-activity count and festival points of the bounty salary.
+As in rpcfw, the prizes' "experience per level" pays belly (``fetchPrize`` added ``experience_lv`` to belly).
+A chest taken is announced in world chat. The bounty salary's activity and festival points are counted where it is
+paid (``achievements``).
 """
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
@@ -22,6 +24,8 @@ from ..rpc import Session, rpc
 from ..util import is_same_day
 from ..world import World
 from . import bag, item, user
+
+log = logging.getLogger(__name__)
 
 TABLE = "t_charity"
 FIELDS = ["uid", "prize_id", "salary_time", "prestige_salary_time", "va_charity_info"]
@@ -63,8 +67,14 @@ def _prize(world: World, prize_id: int) -> dict[str, Any]:
     for entry in dict(world.table("REWARD_ONLINE_LIB")[prize_id]).values():
         kind = int(entry["type"])
         if kind == TYPE_ITEM:
-            prize["item"] = [{"item_id": int(t), "item_num": int(n)} for t, n in
-                             (pair.split("|") for pair in str(entry["value"]).split(",")) if t]
+            items = [{"item_id": int(t), "item_num": int(n)} for t, n in
+                     (pair.split("|") for pair in str(entry["value"]).split(",")) if t]
+            # 🧪 The 2022 data put three wearables the server has no template for (1110001-1110003, only in the
+            # client's itemconfig.xml) in recharge chests 5-8; rpcfw failed the whole chest. They are left out.
+            missing = [i["item_id"] for i in items if i["item_id"] not in world.table("ITEMS")]
+            if missing:
+                log.warning("prize %d: items %s have no template, left out", prize_id, missing)
+            prize["item"] = [i for i in items if i["item_id"] not in missing]
         elif kind in TYPE_INDEX:
             prize[TYPE_INDEX[kind]] = int(entry["value"])
     return prize
@@ -118,6 +128,9 @@ def fetch_charity(session: Session, case_id: Any) -> Any:
         return "err"
     row["prize_id"] = int(row["prize_id"]) + CASE_BITS[case_id]
     _save(world, row)
+    from . import chat_template
+
+    chat_template.charity(world, uid, case_id + 1)  # ChatTemplate::sendWorldCharity1-8
     return {"bag": grids, "prized_id": row["prize_id"]}
 
 
@@ -159,11 +172,13 @@ def _prestige_salary(world: World, uid: int) -> str:
 
 
 def _bounty_salary(world: World, uid: int) -> str:
-    """``AchievementsLogic::fetchSalary`` with 0 bounty points (achievements are not ported)."""
+    """``AchievementsLogic::fetchSalary``: the bounty points' ``SALARY`` tier."""
     if is_same_day(int(user.get_fields(world, uid, ["last_salary_time"])["last_salary_time"]), REFRESH_TIME):
         return "err"
     world.database.update(user.TABLE, {"last_salary_time": int(time.time())}, [("uid", "=", uid)])
-    user.add_resource(world, uid, "belly_num", _tier(world.table("SALARY"), 0))
+    from . import achievements
+
+    user.add_resource(world, uid, "belly_num", achievements.salary_belly(world, uid))
     return "ok"
 
 

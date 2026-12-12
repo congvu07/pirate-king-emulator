@@ -5,12 +5,11 @@
   50 gold × place number), gem experience (``buyGemExp``, ``GEM_EXP_GOLD``).
 * Settings: choosing a camp (``setGroup``; 0 picks the least-populated camp and gives 100 gold), the motto
   (``updateMsg``, 30 characters), showing the outfit (``showDress``).
-* Rankings (``getTop`` / ``getSelfOrder``): level, prestige, arena; achievements and campaigns are not ported
-  (empty). Looking at other players: ``getSimpleInfo``, ``unameToUid``, ``getOtherUserRctHeroes``,
+* Rankings (``getTop`` / ``getSelfOrder``): level, prestige, arena, achievement points, the furthest campaign.
+  Looking at other players: ``getSimpleInfo``, ``unameToUid``, ``getOtherUserRctHeroes``,
   ``getTopUserInfo``.
 
-🧪 Fight force (``getFightForce``) is not ported and is sent as 0; achievement titles, bounty, elite campaign and
-achievement lists of other players are sent empty. ``isPay`` answers 0 (no top-ups on this server).
+Fight force is ``getFightForce`` over the current formation. ``isPay`` answers 0 (no top-ups on this server).
 """
 
 from __future__ import annotations
@@ -19,10 +18,11 @@ import html
 import math
 from typing import Any
 
+from ..battle.hero import fight_force
 from ..rpc import RpcError, Session, rpc
 from ..util import is_same_day
 from ..world import World
-from . import arena, hero, sailboat, user
+from . import achievements, arena, astrolabe, elitecopy, hero, sailboat, user
 
 #: ``UserConf``
 BLOOD_PER_BELLY = 50
@@ -127,8 +127,10 @@ def set_group(session: Session, group_id: Any) -> dict[str, int]:
     if int(user.get_fields(world, uid, ["group_id"])["group_id"]) != 0:
         raise RpcError("fake", "already in a camp")
     if group_id == 0:
+        from .harbor_bots import NOT_BOT_SQL
+
         conn = world.database.conn
-        counts = {g: conn.execute("SELECT COUNT(*) FROM t_user WHERE group_id = ? AND status != 0",
+        counts = {g: conn.execute(f"SELECT COUNT(*) FROM t_user u WHERE group_id = ? AND status != 0 AND {NOT_BOT_SQL}",
                                   (g,)).fetchone()[0] for g in GROUPS}
         group_id = min(GROUPS, key=lambda g: (counts[g], GROUPS.index(g)))
         result.update(group_id=group_id, gold=GOLD_4_RANDOM_GROUP)
@@ -138,6 +140,130 @@ def set_group(session: Session, group_id: Any) -> dict[str, int]:
     world.database.update(user.TABLE, {"group_id": group_id}, [("uid", "=", uid)])
     session.values["global.group_id"] = group_id
     return result
+
+
+def _transfer_check(session: Session, group_id: int) -> str:
+    """``UserObj::groupTransferCheck``: a camp already chosen and another valid one; not during the Olympics or a
+    world boss."""
+    from . import boss
+
+    world, uid = session.world, _uid(session)
+    current = int(user.get_fields(world, uid, ["group_id"])["group_id"])
+    if current == 0 or current == group_id or group_id not in GROUPS:
+        raise RpcError("fake", f"cannot move from camp {current} to {group_id}")
+    from . import olympic
+
+    if olympic.is_olympic_time():
+        return "olympic"
+    if any(boss.is_boss_time(world, boss_id) for boss_id in world.table("BOSS")):
+        return "boss"
+    return "ok"
+
+
+def _transfer(session: Session, group_id: int) -> None:
+    """``UserObj::groupTransfer``: the new camp; the ship moves to the camp's harbour of the same town."""
+    import time
+
+    from . import port
+
+    world, uid = session.world, _uid(session)
+    world.database.update(user.TABLE, {"group_id": group_id}, [("uid", "=", uid)])
+    session.values["global.group_id"] = group_id
+    port_id = port.port_of(world, uid)
+    if port_id:
+        new_port = port.enter_port_of_town(world, port.town_of_port(world, port_id), group_id)
+        if new_port and new_port != port_id:
+            port.move_into_port(world, uid, new_port, int(time.time()))
+
+
+@rpc("user.groupTransferByGold")
+def group_transfer_by_gold(session: Session, group_id: Any, gold: Any) -> str:
+    """``User::groupTransferByGold``: ``gold`` must be the price (``gold_base`` + ``gold_ics`` per earlier paid move);
+    0 asks for a free move, which rpcfw only allowed in the server's first ``free_day`` (compared as
+    ``YYYYmmdd`` numbers) and never counted."""
+    from .status import SERVER_OPEN_YMD
+    from .vassal import _today
+
+    world, uid, group_id, gold = session.world, _uid(session), int(group_id), int(gold)
+    check = _transfer_check(session, group_id)
+    if check != "ok":
+        return check
+    conf = world.table("GROUP_TRANSFER")
+    va = user._va_user(world, uid)
+    info = dict(va.get("group_info") or {"free_transfer": 0, "gold_transfer": 0})
+    with world.database.transaction():
+        if gold == 0:
+            used = int(info.get("free_transfer") or 0)
+            if used >= int(conf["free_num"]) or _today() - int(SERVER_OPEN_YMD) > int(conf["free_day"]):
+                raise RpcError("fake", "no free camp move")
+        else:
+            need = int(conf["gold_base"]) + int(info.get("gold_transfer") or 0) * int(conf["gold_ics"])
+            if need != gold or not user.add_resource(world, uid, "gold_num", -need):
+                raise RpcError("fake", f"camp move costs {need} gold")
+            info["gold_transfer"] = int(info.get("gold_transfer") or 0) + 1
+            va["group_info"] = info
+            world.database.update(user.TABLE, {"va_user": va}, [("uid", "=", uid)])
+        _transfer(session, group_id)
+    return "ok"
+
+
+@rpc("user.groupTransferByItem")
+def group_transfer_by_item(session: Session, group_id: Any) -> dict[str, Any]:
+    """``User::groupTransferByItem``: the ``GROUP_TRANSFER`` items instead of gold."""
+    from . import bag
+
+    world, uid, group_id = session.world, _uid(session), int(group_id)
+    ret: dict[str, Any] = {"ret": _transfer_check(session, group_id), "grid": []}
+    if ret["ret"] != "ok":
+        return ret
+    items = {int(k): int(v) for k, v in dict(world.table("GROUP_TRANSFER")["items"]).items()}
+    with world.database.transaction():
+        the_bag = bag.Bag(world, uid)
+        if not the_bag.delete_many_by_template(items):
+            raise RpcError("fake", "missing camp move items")
+        ret["grid"] = the_bag.update()
+        _transfer(session, group_id)
+    return ret
+
+
+#: ``UserConf::$OPCLIENT_LOGIN_REWARD_ITEM``: the desktop client's one-time gift
+OPCLIENT_LOGIN_REWARD_ITEM = {70301: 1, 70401: 1, 120009: 1}
+
+
+@rpc("user.getOPClientReward")
+def get_op_client_reward(session: Session) -> dict[str, Any]:
+    """``User::getOPClientReward``: the desktop client's gift, once (refused with a full bag)."""
+    from . import bag, item
+
+    world, uid = session.world, _uid(session)
+    va = user._va_user(world, uid)
+    if int(va.get("opclient_reward") or 0) == 1:
+        raise RpcError("fake", "desktop client gift already taken")
+    with world.database.transaction():
+        the_bag = bag.Bag(world, uid)
+        item_ids = item.add_many(world, OPCLIENT_LOGIN_REWARD_ITEM, uid)
+        if not the_bag.add_items(item_ids):
+            raise RpcError("fake", "bag full")
+        grid = the_bag.update()
+        from . import chat_template
+
+        chat_template.items_gained(world, uid, item_ids)  # sendCommonItem
+        va["opclient_reward"] = 1
+        world.database.update(user.TABLE, {"va_user": va}, [("uid", "=", uid)])
+    return {"ret": "ok", "grid": grid}
+
+
+@rpc("user.getPayReward")
+def get_pay_reward(session: Session) -> dict[str, Any]:
+    """``User::getPayReward``: the first top-up gift; nobody tops up on this server, so it is refused as rpcfw
+    refused a character that never paid."""
+    raise RpcError("fake", "no top-up made")
+
+
+@rpc("user.wallowKick")
+def wallow_kick(session: Session) -> None:
+    """``User::wallowKick``: the anti-addiction timer ran out (only marks the session; statistics not kept)."""
+    session.values["global.wallow"] = 1
 
 
 @rpc("user.updateMsg")
@@ -204,12 +330,16 @@ def get_other_user_rct_heroes(session: Session, uid: Any) -> dict[str, Any]:
         emblem = int(guild["current_emblem_id"]) if guild else 0
     return {"utid": int(row["utid"]), "uname": row["uname"], "level": int(master["level"]),
             "group_id": int(row["group_id"]), "master_htid": int(master["htid"]), "master_hid": int(master["hid"]),
-            "talent_ast_id": 0, "transferNum": int(master["va_hero"].get("master", {}).get("transfer_num", 0)),
+            "talent_ast_id": astrolabe.current_talent_id(world, uid),
+            "transferNum": int(master["va_hero"].get("master", {}).get("transfer_num", 0)),
             "guild_id": guild_id, "guild_name": _guild_names(world, {guild_id}).get(guild_id, ""),
             "emblemId": emblem, "atk_value": int(row["atk_value"]), "port_id": port.port_of(world, uid),
-            "arena_position": _arena_position(world, uid), "reward_level": 0, "title": 0,
-            "recruit_heroes": hero_module.get_recruit_heroes(session, uid), "show_achieve": [],
-            "cur_elite_copy_id": 0, "archieve_point": 0, "fight_force": 0,
+            "arena_position": _arena_position(world, uid), "reward_level": achievements.bounty(world, uid)["lv"],
+            "title": achievements.shown_title(world, uid, own=uid == session.uid),
+            "recruit_heroes": hero_module.get_recruit_heroes(session, uid),
+            "show_achieve": achievements.show_ids(world, uid),
+            "cur_elite_copy_id": elitecopy.last_copy_id(world, uid, uid == session.uid),
+            "archieve_point": achievements.points_of(world, uid), "fight_force": fight_force(world, uid),
             "seasoul": {"curPalaceBigs": [], "finishedPalaces": []}, "horsedecoration": [],
             "horsedecoration_refresh": [], "cur_formation": 10001, "formation": {"info": [], "attr": []},
             "master_haki_id": 0, "imageDress": 0, "pet_telnet": []}
@@ -221,12 +351,17 @@ def get_top_user_info(session: Session, uid: Any) -> dict[str, Any]:
     master = hero.master_row(world, uid)
     va = master["va_hero"]
     result: dict[str, Any] = {
-        "title": 0, "armingInfo": hero._item_infos(world, hero._int_keys(va.get("arming", {}))),
+        "title": achievements.shown_title(world, uid),
+        "armingInfo": hero._item_infos(world, hero._int_keys(va.get("arming", {}))),
         "transferNum": int(va.get("master", {}).get("transfer_num", 0)), "master_htid": int(master["htid"]),
-        "fight_force": 0}
+        "fight_force": fight_force(world, uid)}
     if int(_user(world, uid, ["show_dress"])["show_dress"]):
         result["dress"] = hero._item_infos(world, hero._int_keys(va.get("dress", {})))
     return result
+
+
+#: the achievement and campaign rankings: the ``t_user`` column, then the time it was reached (earlier first)
+RANKED_COLUMNS = {"achieve": ("achieve_point", "last_achieve_time"), "copy": ("copy_id", "last_copy_time")}
 
 
 def _arena_position(world: World, uid: int) -> int:
@@ -276,8 +411,14 @@ def get_top(session: Session, kind: Any, offset: Any, limit: Any) -> list[dict[s
         levels = {u: lv for u, lv, _ in _masters(world)}
         entries = [{"uid": int(u), "position": int(p), "level": levels.get(int(u), 1)} for u, p in rows]
         return _with_users(world, entries, ["uname", "utid", "guild_id", "group_id"])
-    if kind in ("achieve", "copy"):
-        return []  # achievements and campaign rankings are not ported
+    if kind in RANKED_COLUMNS:  # getServerAchieveList / getServerCopyList
+        column, at = RANKED_COLUMNS[kind]
+        rows = world.database.conn.execute(
+            f"SELECT uid, {column}, {at} FROM t_user WHERE uid > 0 AND status != 0 AND {column} != 0 "
+            f"ORDER BY {column} DESC, {at}, uid LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+        levels = {u: lv for u, lv, _ in _masters(world)}
+        entries = [{"uid": int(u), column: int(v), at: int(t), "level": levels.get(int(u), 1)} for u, v, t in rows]
+        return _with_users(world, entries, ["uname", "utid", "guild_id", "group_id"])
     raise RpcError("fake", f"no ranking {kind}")
 
 
@@ -296,6 +437,13 @@ def get_self_order(session: Session, kind: Any) -> int:
             "SELECT COUNT(*) FROM t_user WHERE status != 0 AND (prestige_num > ? OR (prestige_num = ? AND uid <= ?))",
             (mine, mine, uid)).fetchone()
         return int(row[0])
-    if kind in ("achieve", "copy"):
-        return 0
+    if kind in RANKED_COLUMNS:  # getUserAchieveRank / getUserCopyRank: 0 before any
+        column, at = RANKED_COLUMNS[kind]
+        reached = _user(world, uid, [column, at])
+        if not int(reached[column]):
+            return 0
+        row = world.database.conn.execute(
+            f"SELECT COUNT(*) FROM t_user WHERE status != 0 AND ({column} > ? OR ({column} = ? AND {at} <= ?))",
+            (reached[column], reached[column], reached[at])).fetchone()
+        return int(row[0])
     raise RpcError("fake", f"no ranking {kind}")

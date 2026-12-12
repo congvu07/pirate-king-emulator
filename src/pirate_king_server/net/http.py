@@ -12,8 +12,9 @@ leftovers of a VBScript infection and an anti-devtools script, and the directory
 * answers ``/crossdomain.xml`` so Flash may load from any of this machine's addresses;
 * bridges ``/ws`` (WebSocket) to the game port, for Ruffle (``net/websocket.py``).
 
-Everything goes through this one address: open ``http://<this machine>:<http port>/``, log in, Start game, pick the
-server. Website accounts play through their own link (``/play/<key>``, see ``net/portal``): the client gets the
+Everything goes through this one address: open ``http://<this machine>:<http port>/``, log in, Play, pick the
+server. The game runs in the page, in a browser with Flash Player (Coowon); other browsers hand it to Coowon.
+Website accounts play through their own link (``/play/<key>``, see ``net/portal``): the client gets the
 account's random link key as ``pid`` and the game login turns it back into the account id. With the website, a
 plain number in ``?sid=`` (the original launcher's form) is not accepted; without it, it is the account.
 """
@@ -26,17 +27,25 @@ import html
 import logging
 import mimetypes
 import re
+import time
 from dataclasses import dataclass
 from email.utils import formatdate
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from ..content import monster_text
 from . import swf_size, websocket, xml_package
 from .portal import Portal
 
 log = logging.getLogger(__name__)
 
 CLIENT_DIR = "T9NuoYa"
+#: The team fight viewer's half-size models (``HttpServer._small_model``).
+SMALL_MODEL = "_small.swf"
+#: Pictures drawn for this server (``tools/art/``) that the client names but lacks, served in their place:
+#: ``assets/bitmaps/<path>`` from ``content/art/<path>``.
+BITMAPS = Path("assets") / "bitmaps"
+ART_ROOT = Path(__file__).resolve().parents[1] / "content" / "art"
 #: File types the client loads. Everything else (``.php``, ``.html``, ``.fla``, backups...) is refused.
 ALLOWED_SUFFIXES = {".swf", ".png", ".jpg", ".jpeg", ".gif", ".mp3", ".xml", ".cxml", ".txt", ".m", ".ico", ".css"}
 ALLOWED_FILES = {"swfobject.js"}
@@ -69,6 +78,16 @@ class LauncherConfig:
     server_id: str = "game20002"
     open_date_time: str = "2015-10-18-00-00-00"
     merge_server_time: str = "2015-10-18-15-00-00"
+
+
+def client_timezone_offset(now: float | None = None) -> int:
+    """The ``offset`` flashvar: this server's timezone as Flash's ``Date.timezoneOffset`` (minutes, UTC − local).
+
+    The client keeps its clock and its game days (04:00 resets: sign-in, daily counters) in that timezone; without
+    the flashvar it assumes UTC+8 (``TimeManager.TIMEZONE_OFFSET_EAST_8``), so on a server elsewhere the client's
+    day turned over hours before the server's and offered rewards the server then refused as already taken. The
+    client reads 0 as "not given", so a server on UTC still gets UTC+8 on the client."""
+    return -int(time.localtime(now).tm_gmtoff) // 60
 
 
 class HttpServer:
@@ -133,6 +152,9 @@ class HttpServer:
                             return
                         raw = await reader.readexactly(length)
                         form = parse_qs(raw.decode("utf-8", errors="replace"))
+                    peer = writer.get_extra_info("peername")
+                    # a name no request header can have (a header line starting with ":" is skipped above)
+                    headers[":peer"] = str(peer[0]) if isinstance(peer, tuple) and peer else ""
                     page = self.portal.respond(method, unquote(url.path), parse_qs(url.query), form, headers)
                     await self._send(writer, page.status, page.body, page.ctype, method == "HEAD", keep_alive,
                                      page.headers)
@@ -197,17 +219,40 @@ class HttpServer:
         if suffix not in ALLOWED_SUFFIXES and file.name not in ALLOWED_FILES:
             return 403, b"forbidden", "text/plain"
         if not file.is_file():
+            file = self._small_model(file) or self._drawn_art(file) or file
+        if not file.is_file():
             return 404, b"not found", "text/plain"
         ctype = CONTENT_TYPES.get(suffix) or mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         if file == self.client_root / xml_package.PACKAGE:
             return 200, xml_package.served(file), ctype
+        if file.parent == self.client_root / monster_text.FOLDER and file.name.endswith(monster_text.SUFFIX):
+            return 200, monster_text.served(file), ctype
         if file == self.client_root / swf_size.FILE:
             return 200, swf_size.served(file), ctype
         return 200, file.read_bytes(), ctype
 
+    def _drawn_art(self, file: Path) -> Path | None:
+        """A picture drawn for this server in place of one the client lacks (``ART_ROOT``)."""
+        if not file.is_relative_to(self.client_root / BITMAPS):
+            return None
+        drawn = ART_ROOT / file.relative_to(self.client_root / BITMAPS)
+        return drawn if drawn.is_file() else None
+
+    def _small_model(self, file: Path) -> Path | None:
+        """The team fight viewer loads ``battle/<model>_small.swf`` (half-size animations), most of which are missing
+        from this client: the copy in ``teamWar/`` if there is one, else the normal ``battle/<model>.swf``, whose
+        animations the patched viewer (``SourceManagerOfTW.getRoleActionAnimation``) draws at half size."""
+        if file.parent != self.client_root / "assets" / "battle" or not file.name.endswith(SMALL_MODEL):
+            return None
+        for candidate in (self.client_root / "assets" / "teamWar" / file.name,
+                          file.with_name(file.name[: -len(SMALL_MODEL)] + ".swf")):
+            if candidate.is_file():
+                return candidate
+        return None
+
     def launcher_page(self, host_header: str, sid: str, embed: bool = False) -> str:
-        """The account form; with an account, the Play page for the Flash Player projector, or with ``embed`` the
-        page that embeds the client (a browser with Flash Player or Ruffle)."""
+        """The account form; with an account, the Play page (which leads to the game page), or with ``embed`` the
+        game page itself, for a browser with Flash Player (Coowon)."""
         host = _hostname(host_header) or "127.0.0.1"
         authority = host_header if re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:\d{1,5})?", host_header) else host
         origin = f"http://{authority}/{CLIENT_DIR}/"
@@ -220,13 +265,13 @@ class HttpServer:
             "host": host, "assetPath": origin + "assets/", "port": str(c.game_port), "AMF": "3",
             "serverID": c.server_id, "openDateTime": c.open_date_time, "mergeServerTime": c.merge_server_time,
             "swfURL": origin + "Main.swf", "configURL": origin + "loadingTips.xml", "pid": pid,
+            "offset": str(client_timezone_offset()),
         }
         encoded = "&".join(f"{k}={quote(v, safe='')}" for k, v in flashvars.items())
         if not embed:
-            swf = f"{origin}loading.swf?{encoded}"
-            link = "pirateking:" + quote(swf, safe="")
-            return _PLAY_PAGE.format(sid=account, swf=html.escape(swf), link=html.escape(link),
-                                     embed=html.escape(f"/{CLIENT_DIR}/{CLIENT_DIR}.html?sid={pid}&embed=1"))
+            page = f"{origin}{CLIENT_DIR}.html?sid={pid}&embed=1"
+            return _PLAY_PAGE.format(sid=account, link=html.escape("pirateking:" + quote(page, safe="")),
+                                     embed=html.escape(page), embed_js=_js(page))
         proxy_url = f"ws://{authority}{websocket.PATH}"
         return _GAME_PAGE.format(origin=html.escape(origin), flashvars=html.escape(encoded), proxy_host=_js(host),
                                  proxy_port=c.game_port, proxy_url=_js(proxy_url))
@@ -264,21 +309,26 @@ a{color:#fc0}</style></head>
 </body></html>
 """
 
-#: The page for the Flash Player projector (no browser runs Flash any more): a Play button that opens a
-#: ``pirateking:`` link (``launcher/install-play-button.bat`` registers it), and the address to open by hand.
+#: A browser with its own Flash Player (Coowon) goes straight on to the game page. Any other browser cannot run the
+#: game: the button opens the game page in Coowon through a ``pirateking:`` link (``launcher/``). The Ruffle
+#: extension also announces a Flash plugin (file name ``ruffle.js``), but cannot run this client.
 _PLAY_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Pirate King</title>
+<script>
+var m = navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"], p = m && m.enabledPlugin;
+if (p && !/ruffle/i.test(p.filename + p.name)) {{ location.replace({embed_js}); }}
+</script>
 <style>body{{background:#000;color:#ddd;font-family:sans-serif;text-align:center;padding-top:10%}}
 a.play{{display:inline-block;font-size:1.6em;padding:.5em 2em;background:#c80;color:#fff;border-radius:.3em;
-text-decoration:none}} input{{width:80%;font-size:.9em;padding:.3em}} small{{color:#999}}</style></head>
+text-decoration:none}} input{{width:60%;font-size:.9em;padding:.3em}} small{{color:#999}}</style></head>
 <body><h1>Pirate King</h1>
 <p>Account {sid}</p>
-<p><a class="play" href="{link}">Play</a></p>
-<p><small>The button opens the Flash Player projector (run <code>launcher\\install-play-button.bat</code> once).
-Without it, start <code>flashplayer_32_sa.exe</code>, choose File &rarr; Open and paste this address:</small></p>
-<p><input readonly value="{swf}" onclick="this.select()"></p>
-<p><small><a href="/" style="color:#999">Back to the website</a> &middot;
-<a href="{embed}" style="color:#999">play in this page</a> (a browser with Flash or Ruffle)</small></p>
+<p>This browser has no Flash, so the game opens in the Coowon browser.</p>
+<p><a class="play" href="{link}">Open the game</a></p>
+<p><small>If nothing opens, run <code>launcher\\install-play-button.bat</code> once, or open this address in
+Coowon:</small></p>
+<p><input readonly value="{embed}" onclick="this.select()"></p>
+<p><small><a href="/" style="color:#999">Back to the website</a></small></p>
 </body></html>
 """
 
@@ -289,8 +339,18 @@ Without it, start <code>flashplayer_32_sa.exe</code>, choose File &rarr; Open an
 _GAME_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Pirate King</title>
 <style>html,body{{height:100%;margin:0;background:#000;overflow:hidden}}
-#game{{display:flex;justify-content:center}}</style>
+#game{{text-align:center}} #loading{{display:inline-block;vertical-align:top}}</style>
 <script>
+  // The game keeps the original page's 1260 x 660 shape and fills the window (the client scales with its stage).
+  // The client calls doResize itself once it runs.
+  function doResize() {{
+    var game = document.getElementById("loading"), w = window.innerWidth, h = window.innerHeight;
+    var k = Math.min(w / 1260, h / 660);
+    if (!game || !(k > 0)) return;
+    game.width = Math.floor(1260 * k); game.height = Math.floor(660 * k);
+    document.getElementById("game").style.paddingTop = Math.floor((h - 660 * k) / 2) + "px";
+  }}
+  window.onresize = doResize;
   window.RufflePlayer = window.RufflePlayer || {{}};
   window.RufflePlayer.config = Object.assign(window.RufflePlayer.config || {{}}, {{
     socketProxy: [{{host: {proxy_host}, port: {proxy_port}, proxyUrl: {proxy_url}}}],
@@ -303,7 +363,7 @@ _GAME_PAGE = """<!DOCTYPE html>
 <embed id="loading" name="loading" src="{origin}loading.swf" type="application/x-shockwave-flash" width="1260"
   height="660" quality="high" bgcolor="#000000" allowscriptaccess="always" allowfullscreen="true"
   base="{origin}" flashvars="{flashvars}">
-</div></body>
+</div><script>doResize();</script></body>
 </html>
 """
 

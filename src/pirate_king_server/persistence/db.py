@@ -20,7 +20,8 @@ from ..protocol import amf3
 #: ``(column, operator, value)``, as in rpcfw's ``CData::where``. ``==`` is the case-sensitive ``=``.
 Condition = tuple[str, str, Any]
 
-_OPERATORS = {"=": "=", "==": "=", "!=": "!=", ">": ">", ">=": ">=", "<": "<", "<=": "<=", "IN": "IN", "LIKE": "LIKE"}
+_OPERATORS = {"=": "=", "==": "=", "!=": "!=", ">": ">", ">=": ">=", "<": "<", "<=": "<=", "IN": "IN",
+              "NOT IN": "NOT IN", "LIKE": "LIKE"}
 
 
 def _encode(column: str, value: Any) -> Any:
@@ -93,12 +94,12 @@ class Database:
         params: list[Any] = []
         for column, op, value in conditions:
             sql_op = _OPERATORS[op.upper()]
-            if sql_op == "IN":
+            if sql_op in ("IN", "NOT IN"):
                 values = list(value)
                 if not values:
-                    parts.append("0")
+                    parts.append("0" if sql_op == "IN" else "1")
                     continue
-                parts.append(f"{_ident(column)} IN ({', '.join('?' * len(values))})")
+                parts.append(f"{_ident(column)} {sql_op} ({', '.join('?' * len(values))})")
                 params.extend(values)
             else:
                 parts.append(f"{_ident(column)} {sql_op} ?")

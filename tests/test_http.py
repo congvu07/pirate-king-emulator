@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pirate_king_server.net.http import HttpServer, LauncherConfig, start_http
+from pirate_king_server.net.http import HttpServer, LauncherConfig, client_timezone_offset, start_http
 
 
 @pytest.fixture
@@ -32,6 +32,31 @@ def test_static_files(server: HttpServer) -> None:
     assert server.respond("/T9NuoYa/missing.swf", "h")[0] == 404
 
 
+def test_drawn_item_icons(server: HttpServer) -> None:
+    """Item pictures the client names but lacks are served from the ones drawn for the server (content/art)."""
+    from pirate_king_server.net.http import ART_ROOT
+
+    for folder in ("itemSmall", "itemBig"):
+        status, body, ctype = server.respond(f"/T9NuoYa/assets/bitmaps/{folder}/dabienredline.png", "h")
+        assert (status, ctype) == (200, "image/png")
+        assert body == (ART_ROOT / folder / "dabienredline.png").read_bytes()
+    assert server.respond("/T9NuoYa/assets/bitmaps/itemSmall/nothing.png", "h")[0] == 404
+
+
+def test_team_fight_small_models(server: HttpServer, www: Path) -> None:
+    """A missing ``battle/<model>_small.swf``: the copy in ``teamWar/``, else the normal model."""
+    battle, team_war = www / "T9NuoYa" / "assets" / "battle", www / "T9NuoYa" / "assets" / "teamWar"
+    battle.mkdir()
+    team_war.mkdir()
+    (battle / "HJ001.swf").write_bytes(b"normal")
+    (battle / "HJ004.swf").write_bytes(b"normal4")
+    (team_war / "HJ004_small.swf").write_bytes(b"small4")
+    assert server.respond("/T9NuoYa/assets/battle/HJ001_small.swf", "h")[:2] == (200, b"normal")
+    assert server.respond("/T9NuoYa/assets/battle/HJ004_small.swf", "h")[:2] == (200, b"small4")
+    assert server.respond("/T9NuoYa/assets/battle/HJ009_small.swf", "h")[0] == 404
+    assert server.respond("/T9NuoYa/assets/HJ001_small.swf", "h")[0] == 404  # only in battle/
+
+
 @pytest.mark.parametrize("path", ["/T9NuoYa/php.php", "/T9NuoYa/../secret.txt", "/T9NuoYa/%2e%2e/secret.txt"])
 def test_refuses_scripts_and_traversal(server: HttpServer, path: str) -> None:
     assert server.respond(path, "h")[0] in (403, 404)
@@ -39,22 +64,28 @@ def test_refuses_scripts_and_traversal(server: HttpServer, path: str) -> None:
 
 def test_launcher_page(server: HttpServer) -> None:
     import html
-    from urllib.parse import parse_qs, unquote, urlsplit
+    from urllib.parse import parse_qs, unquote
 
-    # The Play page: a pirateking: link and the projector address, with the flashvars as its query.
+    # The Play page: on to the game page with Flash, else a pirateking: link that opens it in Coowon.
     status, body, _ = server.respond("/T9NuoYa/T9NuoYa.html?sid=42", "192.168.1.5:8080")
     page = body.decode()
     assert status == 200
-    swf = html.unescape(page.split('<input readonly value="')[1].split('"')[0])
-    url = urlsplit(swf)
-    assert (url.scheme, url.netloc, url.path) == ("http", "192.168.1.5:8080", "/T9NuoYa/loading.swf")
-    params = {k: v[0] for k, v in parse_qs(url.query).items()}
+    game = html.unescape(page.split('<input readonly value="')[1].split('"')[0])
+    assert game == "http://192.168.1.5:8080/T9NuoYa/T9NuoYa.html?sid=42&embed=1"
+    assert f'location.replace("{game}")' in page
+    link = html.unescape(page.split('class="play" href="')[1].split('"')[0])
+    assert link.startswith("pirateking:") and unquote(link[len("pirateking:"):]) == game
+
+    # The game page's flashvars.
+    page = server.respond(game[len("http://192.168.1.5:8080"):], "192.168.1.5:8080")[1].decode()
+    flashvars = html.unescape(page.split('flashvars="')[1].split('"')[0])
+    params = {k: v[0] for k, v in parse_qs(flashvars).items()}
     assert params["host"] == "192.168.1.5" and params["pid"] == "42" and params["port"] == "8002"
     assert params["swfURL"] == "http://192.168.1.5:8080/T9NuoYa/Main.swf"
-    link = html.unescape(page.split('class="play" href="')[1].split('"')[0])
-    assert link.startswith("pirateking:") and unquote(link[len("pirateking:"):]) == swf
+    # The client's clock and 04:00 day turnover follow the server's timezone, not its UTC+8 default.
+    assert params["offset"] == str(client_timezone_offset())
+    assert "function doResize" in page  # the client calls it
 
-    # The embedding page, for a browser with Flash Player or Ruffle.
     page = server.respond("/?sid=42&embed=1", "192.168.1.5:8080")[1].decode()
     assert "host=192.168.1.5&amp;" in page and "pid=42" in page and "port=8002" in page
     assert 'src="http://192.168.1.5:8080/T9NuoYa/loading.swf"' in page
@@ -200,3 +231,71 @@ def test_loading_swf_opens_at_the_game_size(www: Path) -> None:
     new_body = zlib.decompress(served[8:])
     assert new_body.endswith(b"\x00\x1e\x01\x00rest of the movie")
     assert struct.unpack("<I", served[4:8])[0] == 8 + len(new_body)
+
+
+def test_battle_texts_in_english() -> None:
+    """Buffer statuses and skill texts the client left in Chinese are served in English (content/battle_text.py)."""
+    from pirate_king_server.net.xml_package import translate_battle_texts
+
+    buffers = '<root><buffer id="1" modelName="眩晕" name="眩晕" des="伤害加深"/><buffer id="2" name="Điều trị"/></root>'
+    out = translate_battle_texts("buffer.xml", buffers.encode()).decode()
+    assert out == '<root><buffer id="1" modelName="眩晕" name="Stun" des="Takes more damage"/><buffer id="2" name="Điều trị"/></root>'
+    skills = '<skill id="1" class="怒氣攻擊" des="[Đ.biệt]：自己" skillTip="强化魔器可提高治疗量"/>'
+    assert translate_battle_texts("skill.xml", skills.encode()).decode() == (
+        '<skill id="1" class="Nộ công" des="[Đ.biệt]: Self." skillTip="Upgrading the magic item raises healing"/>')
+
+
+def test_guide_tips_in_english() -> None:
+    """The guide girl's tips, such as the Gold Room's after quest 19006, are served in English (content/guide_text.py)."""
+    from pirate_king_server.net.xml_package import translate_battle_texts
+
+    guide = ('<root><guide id="6" type="主船"/><newhero id="3" heroID="10021" text="" heroName="约基"/>'
+             '<girl id="6" text="恭喜您，藏金室可以开启了，在主船界面可以进行藏金室的查看。" type="2" next="7" /></root>')
+    out = translate_battle_texts("guide.xml", guide.encode()).decode()
+    assert 'heroName="Yorki"' in out
+    assert 'text="The Gold Room can now be opened! Find it on your main ship."' in out
+    assert 'type="主船"' in out
+
+
+def test_enemy_texts_not_in_chinese() -> None:
+    """Enemy names, lines and descriptions in the served package are Vietnamese or English (content/enemy_text.py):
+    the client's own Vietnamese where it has one (Brownbeard's description), English otherwise."""
+    import html
+    import io
+    import re
+    import zipfile
+
+    from pirate_king_server.net.xml_package import repair_package
+
+    root = Path(__file__).resolve().parents[1] / "client" / "assets" / "xmls" / "xmls.txt"
+    package = zipfile.ZipFile(io.BytesIO(repair_package(root.read_bytes())))
+    cjk = re.compile(r"[㐀-鿿]")
+    wanted = {"army.xml": ("name", "info", "vitorCondition"), "elitecopy.xml": ("name", "info", "awardItem"),
+              "heroes.xml": ("name", "desc"), "boatBattle_hero.xml": ("name", "desc")}
+    for filename, attributes in wanted.items():
+        text = package.read(filename).decode()
+        for attribute in attributes:
+            left = [v for v in re.findall(f' {attribute}="([^"]*)"', text) if cjk.search(html.unescape(v))]
+            assert not left, (filename, attribute, left[:3])
+    boat = package.read("boatBattle_hero.xml").decode()
+    assert 'name="Eustass Kid"' in boat and 'name="Brownbeard"' in boat
+
+
+def test_campaign_monster_texts_not_in_chinese() -> None:
+    """The per-campaign monster files (the battle node's monster info) are served with Vietnamese or English names
+    and descriptions (content/monster_text.py), the immunity note kept."""
+    import re
+    import zlib
+
+    from pirate_king_server.content import monster_text
+
+    folder = Path(__file__).resolve().parents[1] / "client" / monster_text.FOLDER
+    cjk = re.compile(r"[㐀-鿿]")
+    for file in folder.glob("*" + monster_text.SUFFIX):
+        text = zlib.decompress(monster_text.served(file)).decode()
+        left = [v for v in re.findall(r' (?:name|desc)="([^"]*)"', text) if cjk.search(v)]
+        assert not left, (file.name, left[:2])
+    assert monster_text.description("九蛇剑士其实是左撇子，但是她一拿起剑左手食指就会抽筋。（免疫物理伤害）") == (
+        "Kiếm sĩ Kuja bị thuận tay trái, nhưng khi cầm kiếm thì tay trái lại bị chuột rút. (Miễn dịch vật lý)")
+    assert monster_text.description("龙宫城下海士兵团的成员，红色是他们的代表色。（免疫魔法伤害）") == (
+        "A member of Ryugu Palace's Lower Sea Soldiers; red is their colour. (Immune to magic damage)")

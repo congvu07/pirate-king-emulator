@@ -1,0 +1,20 @@
+; Pirate King emulator client patch: a team (Danh sách tổ đội) may start with 1 member. The team window refused to
+; send team.start below the army's minPlayerNum (2-3); nobody else plays on this server, so the minimum is always 1.
+method
+name null
+returns QName(PackageNamespace(""),"uint")
+
+body
+maxstack 2
+localcount 1
+initscopedepth 4
+maxscopedepth 5
+
+code
+getlocal0
+pushscope
+pushbyte 1
+returnvalue
+end ; code
+end ; body
+end ; method

@@ -1,0 +1,171 @@
+; Pirate King emulator client patch: after each battle the map replays its enter effects with the mouse locked
+; (about 1.5 s + 0.5 s per new enemy + 1 s, and new enemies fade in for 1 s before they take clicks). Now the
+; mouse stays free and the effects are short, so the next enemy can be clicked at once.
+method
+name null
+flag NEED_ACTIVATION
+param QName(PackageNamespace(""),"Array")
+param QName(PackageNamespace(""),"int")
+returns QName(PackageNamespace(""),"void")
+body
+maxstack 9
+localcount 5
+initscopedepth 11
+maxscopedepth 16
+trait slot QName(PackageInternalNs("copy.view"),"arr")
+slotid 1
+type QName(PackageNamespace(""),"Array")
+end ; trait
+trait slot QName(PackageInternalNs("copy.view"),"index")
+slotid 2
+type QName(PackageNamespace(""),"int")
+end ; trait
+trait slot QName(PackageInternalNs("copy.view"),"effectsClass")
+slotid 3
+type QName(PackageNamespace(""),"Class")
+end ; trait
+trait slot QName(PackageInternalNs("copy.view"),"aid")
+slotid 4
+type QName(PackageNamespace(""),"int")
+end ; trait
+trait slot QName(PackageInternalNs("copy.view"),"model")
+slotid 5
+type QName(PackageNamespace("copy.view"),"ArmyModel")
+end ; trait
+trait slot QName(PackageInternalNs("copy.view"),"effects")
+slotid 6
+type QName(PackageNamespace("flash.display"),"MovieClip")
+end ; trait
+code
+getlocal0
+pushscope
+newactivation
+dup
+setlocal3
+pushscope
+getscopeobject 1
+pushbyte 0
+setslot 4
+getscopeobject 1
+getlocal1
+setslot 1
+getscopeobject 1
+getlocal2
+setslot 2
+getscopeobject 1
+getslot 1
+getproperty QName(PackageNamespace(""),"length")
+pushbyte 0
+ifne ofs0024
+returnvoid
+ofs0024:
+getscopeobject 1
+getlex QName(PackageNamespace("flash.system"),"ApplicationDomain")
+getproperty QName(PackageNamespace(""),"currentDomain")
+pushstring "copy.CopyBornEffects"
+callproperty QName(PackageNamespace(""),"getDefinition"), 1
+getlex QName(PackageNamespace(""),"Class")
+astypelate
+coerce QName(PackageNamespace(""),"Class")
+setslot 3
+getscopeobject 1
+getscopeobject 1
+getslot 1
+getscopeobject 1
+getslot 2
+getproperty MultinameL([PrivateNamespace(null,"26"),PackageNamespace(""),PackageNamespace("copy.view"),PrivateNamespace(null,"87"),PackageInternalNs("copy.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("copy.view:AbstractCopyMap"),StaticProtectedNs("copy.view:AbstractCopyMap"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+convert_i
+setslot 4
+getscopeobject 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"_armyID2CopyModel")
+getscopeobject 1
+getslot 4
+getproperty MultinameL([PrivateNamespace(null,"26"),PackageNamespace(""),PackageNamespace("copy.view"),PrivateNamespace(null,"87"),PackageInternalNs("copy.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("copy.view:AbstractCopyMap"),StaticProtectedNs("copy.view:AbstractCopyMap"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+coerce QName(PackageNamespace("copy.view"),"ArmyModel")
+setslot 5
+getscopeobject 1
+getslot 5
+iftrue ofs007a
+findpropstrict QName(PackageNamespace(""),"Error")
+pushstring "id为"
+getscopeobject 1
+getslot 4
+add
+pushstring "的模型不存在"
+add
+constructprop QName(PackageNamespace(""),"Error"), 1
+throw
+ofs007a:
+getscopeobject 1
+getscopeobject 1
+getslot 3
+construct 0
+coerce QName(PackageNamespace("flash.display"),"MovieClip")
+setslot 6
+getscopeobject 1
+getslot 6
+getscopeobject 1
+getslot 5
+getproperty QName(PackageNamespace(""),"x")
+setproperty QName(PackageNamespace(""),"x")
+getscopeobject 1
+getslot 6
+getscopeobject 1
+getslot 5
+getproperty QName(PackageNamespace(""),"y")
+setproperty QName(PackageNamespace(""),"y")
+findpropstrict QName(PackageNamespace(""),"addChild")
+getscopeobject 1
+getslot 6
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlex QName(PackageNamespace("com.greensock"),"TweenLite")
+getscopeobject 1
+getslot 5
+pushdouble 0.3
+pushstring "autoAlpha"
+pushbyte 1
+pushstring "onComplete"
+getlocal0
+getproperty QName(PrivateNamespace(null,"26"),"resetModelMouseEnabled")
+pushstring "onCompleteParams"
+getscopeobject 1
+getslot 5
+newarray 1
+newobject 3
+callpropvoid QName(PackageNamespace(""),"to"), 3
+ofs00d1:
+getlex QName(PackageNamespace("game.xmlParsers.copy"),"CopyManager")
+getscopeobject 1
+getslot 4
+callproperty QName(PackageNamespace(""),"getArmy"), 1
+pushtrue
+setproperty QName(PackageNamespace(""),"borned")
+ofs00e0:
+jump ofs0104
+ofs00e4:
+getlocal0
+pushscope
+getlocal3
+pushscope
+newcatch 0
+dup
+setlocal 4
+dup
+pushscope
+swap
+setslot 1
+getlex QName(PackageNamespace("game.xmlParsers.copy"),"CopyManager")
+getscopeobject 1
+getslot 4
+callproperty QName(PackageNamespace(""),"getCopyTeam"), 1
+pushtrue
+setproperty QName(PackageNamespace(""),"borned")
+popscope
+kill 4
+ofs0104:
+returnvoid
+end ; code
+try from ofs00d1 to ofs00e0 target ofs00e4 type QName(PackageNamespace(""),"Error") name QName(PackageNamespace(""),"err") end
+end ; body
+end ; method

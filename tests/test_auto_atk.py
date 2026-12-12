@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from test_gameplay import _character
+from test_gameplay import _character, _pushes
 from test_user import call, pytestmark  # noqa: F401
 
-from pirate_king_server.modules import auto_atk, copy, switch, user
+from pirate_king_server.modules import auto_atk, copy, hero, switch, user
 from pirate_king_server.rpc import RpcError
 from pirate_king_server.world import World
 
@@ -31,8 +31,10 @@ async def test_auto_battle(world: World) -> None:
     switch.open_switches(world, uid, [auto_atk.SWITCH_ATTACK_CONTINOUS])
     with pytest.raises(RpcError):
         await call(s, "copy.startAutoAtk", 3, 212, 3)  # army 212 not beaten yet
-    assert await call(s, "copy.startAutoAtk", 3, ARMY, 3) == "ok"
+    assert await call(s, "copy.startAutoAtk", 3, ARMY, 4) == "ok"
     assert await call(s, "copy.attackOnce") == "err"  # nothing due yet
+    with pytest.raises(RpcError, match="auto-battling"):  # the AutoAttackFilter hook
+        await call(s, "copy.attack", 3, ARMY)
 
     stamina = user.current_execution(world, uid)
     experience = int(user.get_fields(world, uid, ["experience_num"])["experience_num"])
@@ -42,14 +44,29 @@ async def test_auto_battle(world: World) -> None:
     assert result["va_auto_atk_info"]["exp"] == 1280
     assert user.current_execution(world, uid) == stamina - 2
     assert int(user.get_fields(world, uid, ["experience_num"])["experience_num"]) == experience + 160
+    # The client adds the experience but never the level: the heroes' real values follow the answer.
+    assert await call(s, "copy.attackOnce") == "err"
+    _back(world, uid, auto_atk.AUTO_ATTACK_TIME + 30)
+    sent = _pushes(s)
+    assert (await call(s, "copy.attackOnce"))["once_times"] == 1
+    name, heroes = sent[-1]
+    master = hero.master_row(world, uid)
+    assert name == auto_atk.PUSH_HERO_PROPERTY
+    assert {"hid": int(master["hid"]), "exp": int(master["exp"]), "level": int(master["level"]),
+            "curHp": int(master["curHp"])} in heroes
 
     world.database.update("t_user", {"gold_num": 100}, [("uid", "=", uid)])
     done = await call(s, "copy.endAttackByGold")  # the last win, 5 gold
     assert done["once_times"] == 1 and int(user.get_fields(world, uid, ["gold_num"])["gold_num"]) == 95
-    assert done["va_auto_atk_info"]["exp"] == 3 * 640
+    assert done["va_auto_atk_info"]["exp"] == 4 * 640
     assert auto_atk.load(world, uid)["start_time"] == 0  # type: ignore[index]
-    with pytest.raises(RpcError):
-        await call(s, "copy.attackOnce")
+    # The client may still show the run: every call ends it cleanly instead of being refused.
+    late = await call(s, "copy.attackOnce")
+    assert late["once_times"] == 0 and late["items"]["bag"] == {}
+    assert (await call(s, "copy.endAttackByGold"))["once_times"] == 0
+    assert (await call(s, "copy.attackOnceByGold"))["once_times"] == 0
+    assert await call(s, "copy.cancelAutoAtk") == {"va_auto_atk_info": auto_atk._empty_gains()}
+    assert int(user.get_fields(world, uid, ["gold_num"])["gold_num"]) == 95
 
     # Wins due while away are counted at login.
     assert await call(s, "copy.startAutoAtk", 3, ARMY, 5) == "ok"

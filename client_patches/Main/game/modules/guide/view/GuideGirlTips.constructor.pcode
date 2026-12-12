@@ -1,0 +1,327 @@
+; Pirate King emulator client patch: the guide girl's tip bubble (quest tips such as "the Gold Room is open").
+; The original closed it on any click anywhere on the stage (the guide layer covers the whole screen), so the
+; next click after a quest hand-in closed it, and that tip's follow-up, unread. It now closes only when the
+; bubble itself (or its button) is clicked. The shared 14 px text format's 2 px letter spacing is 0, so the
+; English texts (content/guide_text.py) fit the 260 x 50 text box.
+method
+name null
+flag NEED_ACTIVATION
+param QName(PackageNamespace(""),"int")
+returns null
+
+body
+maxstack 7
+localcount 8
+initscopedepth 11
+maxscopedepth 14
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"girlID")
+slotid 1
+type QName(PackageNamespace(""),"int")
+end ; trait
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"xml")
+slotid 2
+type QName(PackageNamespace(""),"XML")
+end ; trait
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"bgSK")
+slotid 3
+type QName(PackageNamespace("mmo.ui.control"),"UISkin")
+end ; trait
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"nameSK")
+slotid 4
+type QName(PackageNamespace("mmo.ui.control"),"UISkin")
+end ; trait
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"textformat")
+slotid 5
+type QName(PackageNamespace("flash.text"),"TextFormat")
+end ; trait
+trait slot QName(PackageInternalNs("game.modules.guide.view"),"nextBtn")
+slotid 6
+type QName(PackageNamespace("mmo.ui.control.button"),"Button")
+end ; trait
+
+code
+getlocal0
+pushscope
+newactivation
+dup
+setlocal2
+pushscope
+getscopeobject 1
+pushnull
+coerce QName(PackageNamespace(""),"XML")
+setslot 2
+getscopeobject 1
+pushnull
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setslot 3
+getscopeobject 1
+pushnull
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setslot 4
+getscopeobject 1
+pushnull
+coerce QName(PackageNamespace("flash.text"),"TextFormat")
+setslot 5
+getscopeobject 1
+pushnull
+coerce QName(PackageNamespace("mmo.ui.control.button"),"Button")
+setslot 6
+getscopeobject 1
+getlocal1
+setslot 1
+getlocal0
+constructsuper 0
+getscopeobject 1
+pushbyte 0
+setlocal 4
+getlex QName(PackageNamespace("game.manager"),"XmlManager")
+getproperty QName(PackageNamespace(""),"guideXMl")
+getproperty Multiname("girl",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+checkfilter
+coerce_a
+setlocal 5
+getlex QName(PackageNamespace(""),"XMLList")
+pushstring ""
+construct 1
+setlocal3
+jump ofs007a
+ofs0052:
+label
+getlocal 5
+getlocal 4
+nextvalue
+dup
+setlocal 6
+dup
+setlocal 7
+pushwith
+getlex MultinameA("id",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+getlex Multiname("girlID",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+equals
+iffalse ofs0075
+getlocal3
+getlocal 4
+getlocal 6
+setproperty MultinameL([PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+ofs0075:
+popscope
+kill 7
+kill 6
+ofs007a:
+hasnext2 5, 4
+iftrue ofs0052
+kill 5
+kill 4
+getlocal3
+kill 3
+pushbyte 0
+getproperty MultinameL([PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+coerce QName(PackageNamespace(""),"XML")
+setslot 2
+getscopeobject 1
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "guide_girl"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setslot 3
+getlocal0
+getscopeobject 1
+getslot 3
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getscopeobject 1
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "guide_girl_name"
+callproperty QName(PackageNamespace(""),"getUISkin"), 1
+coerce QName(PackageNamespace("mmo.ui.control"),"UISkin")
+setslot 4
+getscopeobject 1
+getslot 4
+pushbyte 30
+setproperty QName(PackageNamespace(""),"x")
+getscopeobject 1
+getslot 4
+pushbyte 77
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getscopeobject 1
+getslot 4
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getscopeobject 1
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0xffddbc_14")
+coerce QName(PackageNamespace("flash.text"),"TextFormat")
+setslot 5
+getscopeobject 1
+getslot 5
+pushbyte 5
+setproperty QName(PackageNamespace(""),"leading")
+getscopeobject 1
+getslot 5
+pushbyte 0
+setproperty QName(PackageNamespace(""),"letterSpacing")
+getlocal0
+findpropstrict QName(PackageNamespace("mmo.ui.control.label"),"Label")
+pushstring ""
+getscopeobject 1
+getslot 5
+getlex QName(PackageNamespace("mmo.ext.filter"),"FilterLib")
+getproperty QName(PackageNamespace(""),"glow_0x272727")
+newarray 1
+pushfalse
+constructprop QName(PackageNamespace("mmo.ui.control.label"),"Label"), 4
+initproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+getscopeobject 1
+getslot 5
+pushbyte 0
+setproperty QName(PackageNamespace(""),"leading")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushtrue
+setproperty QName(PackageNamespace(""),"wordWrap")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushshort 260
+setproperty QName(PackageNamespace(""),"width")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushbyte 50
+setproperty QName(PackageNamespace(""),"height")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushbyte 50
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushbyte 120
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+pushtrue
+setproperty QName(PackageNamespace(""),"wordWrap")
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"tipsTF")
+getscopeobject 1
+getslot 2
+getproperty MultinameA("text",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty Multiname("toString",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")]), 0
+setproperty QName(PackageNamespace(""),"text")
+getscopeobject 1
+findpropstrict QName(PackageNamespace("mmo.ui.control.button"),"Button")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "guide.7"
+callproperty QName(PackageNamespace(""),"getString"), 1
+getlex QName(PackageNamespace("mmo.ext.font"),"TextFormatLib")
+getproperty QName(PackageNamespace(""),"format_0x361514_12")
+pushbyte 60
+getlex QName(PackageNamespace("game.manager"),"UIManager")
+pushstring "guide_button"
+callproperty QName(PackageNamespace(""),"getMultiUISkin"), 1
+constructprop QName(PackageNamespace("mmo.ui.control.button"),"Button"), 4
+coerce QName(PackageNamespace("mmo.ui.control.button"),"Button")
+setslot 6
+getscopeobject 1
+getslot 6
+pushshort 218
+setproperty QName(PackageNamespace(""),"x")
+getscopeobject 1
+getslot 6
+pushshort 170
+setproperty QName(PackageNamespace(""),"y")
+getscopeobject 1
+getslot 6
+getproperty QName(PackageNamespace(""),"textLabel")
+newarray 0
+setproperty QName(PackageNamespace(""),"filters")
+getscopeobject 1
+getslot 6
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"onMouseClickHandler")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+getscopeobject 1
+getslot 6
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+findpropstrict QName(PackageNamespace(""),"int")
+getscopeobject 1
+getslot 2
+getproperty MultinameA("type",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"int"), 1
+pushbyte 1
+ifne ofs0204
+getscopeobject 1
+getslot 6
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "Globalization.62"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"text")
+jump ofs0229
+ofs0204:
+findpropstrict QName(PackageNamespace(""),"int")
+getscopeobject 1
+getslot 2
+getproperty MultinameA("type",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"int"), 1
+pushbyte 2
+ifne ofs0229
+getscopeobject 1
+getslot 6
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "guide.7"
+callproperty QName(PackageNamespace(""),"getString"), 1
+setproperty QName(PackageNamespace(""),"text")
+ofs0229:
+getlocal0
+findpropstrict QName(PackageNamespace(""),"int")
+getscopeobject 1
+getslot 2
+getproperty MultinameA("next",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"int"), 1
+initproperty QName(PrivateNamespace(null,"537"),"goto")
+getlocal0
+findpropstrict QName(PackageNamespace(""),"int")
+getscopeobject 1
+getslot 2
+getproperty MultinameA("step",[PrivateNamespace(null,"537"),PackageNamespace(""),PrivateNamespace(null,"1733"),PackageNamespace("game.modules.guide.view"),PackageInternalNs("game.modules.guide.view"),Namespace("http://adobe.com/AS3/2006/builtin"),ProtectedNamespace("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("game.modules.guide.view:GuideGirlTips"),StaticProtectedNs("mmo.ui.control:UISprite"),StaticProtectedNs("flash.display:Sprite"),StaticProtectedNs("flash.display:DisplayObjectContainer"),StaticProtectedNs("flash.display:InteractiveObject"),StaticProtectedNs("flash.display:DisplayObject"),StaticProtectedNs("flash.events:EventDispatcher")])
+callproperty QName(PackageNamespace(""),"int"), 1
+initproperty QName(PrivateNamespace(null,"537"),"step")
+getlocal0
+pushtrue
+initproperty QName(PackageNamespace(""),"visible")
+getlocal0
+findpropstrict QName(PackageNamespace("flash.display"),"Bitmap")
+constructprop QName(PackageNamespace("flash.display"),"Bitmap"), 0
+initproperty QName(PackageNamespace(""),"mouseBmp")
+findpropstrict QName(PackageNamespace(""),"addChild")
+getlocal0
+getproperty QName(PackageNamespace(""),"mouseBmp")
+callpropvoid QName(PackageNamespace(""),"addChild"), 1
+getlocal0
+getproperty QName(PackageNamespace(""),"mouseBmp")
+pushshort 285
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PackageNamespace(""),"mouseBmp")
+pushshort 160
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getlex QName(PackageNamespace("flash.events"),"MouseEvent")
+getproperty QName(PackageNamespace(""),"CLICK")
+getlocal0
+getproperty QName(PrivateNamespace(null,"537"),"onMouseClickHandler")
+callpropvoid QName(PackageNamespace(""),"addEventListener"), 2
+getlocal0
+callpropvoid QName(PackageNamespace(""),"runMouse"), 0
+getlex QName(PackageNamespace("mmo"),"Core")
+getproperty QName(PackageNamespace(""),"guideView")
+pushtrue
+setproperty QName(PackageNamespace(""),"visible")
+returnvoid
+end ; code
+end ; body
+end ; method

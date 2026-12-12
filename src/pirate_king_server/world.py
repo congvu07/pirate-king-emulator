@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -23,6 +24,8 @@ class World:
     word_filter: WordFilter | None = None
     #: The battle server's skill, buffer and target tables.
     battle_data: BattleData | None = None
+    #: The Flash client's files (its XML package holds some price lists); None when not there.
+    client_root: Path | None = None
     #: Who stands in which town (the original ``lcserver`` kept this): ``{town_id: {uid: Presence}}``.
     towns: dict[int, dict[int, Any]] = field(default_factory=dict)
 

@@ -1,0 +1,314 @@
+; Pirate King emulator client patch: campaign battle node window. The army's description had 270 px and two
+; lines above the divider; longer (Vietnamese) texts ran into the win condition. It is now 295 px wide, and a text
+; still taller than two lines is scaled down to fit (by sqrt(36 / height), at least 60%), its wrap width widened
+; to match so it keeps the same 295 px on screen.
+method
+name null
+param QName(PackageNamespace("game.xmlParsers.copy"),"Army")
+returns QName(PackageNamespace(""),"void")
+
+body
+maxstack 6
+localcount 5
+initscopedepth 10
+maxscopedepth 11
+
+code
+getlocal0
+pushscope
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_monsterLV")
+pushstring "Lv."
+getlocal1
+getproperty QName(PackageNamespace(""),"level")
+add
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_monsterName")
+getlocal1
+getproperty QName(PackageNamespace(""),"name")
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_monsterDesc")
+getlocal1
+getproperty QName(PackageNamespace(""),"info")
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_monsterDesc")
+coerce_a
+setlocal3
+getlocal3
+pushbyte 1
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal3
+pushbyte 1
+setproperty QName(PackageNamespace(""),"scaleY")
+getlocal3
+pushshort 295
+setproperty QName(PackageNamespace(""),"width")
+getlocal3
+getproperty QName(PackageNamespace(""),"textHeight")
+pushbyte 4
+add
+pushbyte 36
+ifngt pkfit
+getlex QName(PackageNamespace(""),"Math")
+getlex QName(PackageNamespace(""),"Math")
+pushbyte 36
+getlocal3
+getproperty QName(PackageNamespace(""),"textHeight")
+pushbyte 4
+add
+divide
+callproperty QName(PackageNamespace(""),"sqrt"), 1
+pushdouble 0.6
+callproperty QName(PackageNamespace(""),"max"), 2
+setlocal 4
+getlocal3
+pushshort 295
+getlocal 4
+divide
+setproperty QName(PackageNamespace(""),"width")
+getlocal3
+getlocal 4
+setproperty QName(PackageNamespace(""),"scaleX")
+getlocal3
+getlocal 4
+setproperty QName(PackageNamespace(""),"scaleY")
+pkfit:
+getlocal1
+getproperty QName(PackageNamespace(""),"icon")
+pushstring ""
+equals
+coerce_a
+dup
+iffalse ofs0050
+pop
+getlex QName(PackageNamespace("mmo.ui.control"),"PopUpCenter")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "copy.75"
+callproperty QName(PackageNamespace(""),"getString"), 1
+callproperty QName(PackageNamespace(""),"alertWin"), 1
+coerce_a
+ofs0050:
+pop
+getlocal1
+getproperty QName(PackageNamespace(""),"icon")
+pushstring ""
+equals
+not
+coerce_a
+dup
+iffalse ofs0077
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"headPos")
+getlex QName(PackageNamespace("game.manager"),"UrlManager")
+getlocal1
+getproperty QName(PackageNamespace(""),"icon")
+callproperty QName(PackageNamespace(""),"getHeroUrl"), 1
+callproperty QName(PackageNamespace(""),"setData"), 1
+coerce_a
+ofs0077:
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_costMobility")
+findpropstrict QName(PackageNamespace(""),"String")
+getlocal1
+getproperty QName(PackageNamespace(""),"mobilityCost")
+callproperty QName(PackageNamespace(""),"String"), 1
+setproperty QName(PackageNamespace(""),"text")
+getlocal1
+getproperty QName(PackageNamespace(""),"maxNum")
+pushbyte 0
+equals
+coerce_a
+dup
+iffalse ofs00b3
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_limitNum")
+getlex QName(PackageNamespace("util"),"Globalization")
+pushstring "copy.74"
+callproperty QName(PackageNamespace(""),"getString"), 1
+dup
+setlocal2
+setproperty QName(PackageNamespace(""),"text")
+getlocal2
+kill 2
+coerce_a
+ofs00b3:
+pop
+getlocal1
+getproperty QName(PackageNamespace(""),"maxNum")
+pushbyte 0
+equals
+not
+coerce_a
+dup
+iffalse ofs00e0
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_limitNum")
+getlocal1
+getproperty QName(PackageNamespace(""),"currentNum")
+pushstring "/"
+add
+getlocal1
+getproperty QName(PackageNamespace(""),"maxNum")
+add
+dup
+setlocal2
+setproperty QName(PackageNamespace(""),"text")
+getlocal2
+kill 2
+coerce_a
+ofs00e0:
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"recruitMark")
+getlocal1
+callproperty QName(PackageNamespace(""),"heroType"), 0
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_winCondition")
+getlocal1
+getproperty QName(PackageNamespace(""),"vitorCondition")
+setproperty QName(PackageNamespace(""),"text")
+getlocal1
+getproperty QName(PackageNamespace(""),"isEffect")
+iffalse ofs0174
+getlocal0
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+coerce QName(PackageNamespace("flash.display"),"MovieClip")
+dup
+iftrue ofs011f
+pop
+getlex QName(PackageNamespace("game.manager"),"AssetManager")
+pushstring "CopyWinConditionMC"
+callproperty QName(PackageNamespace(""),"getMc"), 1
+coerce QName(PackageNamespace("flash.display"),"MovieClip")
+ofs011f:
+initproperty QName(PrivateNamespace(null,"12"),"winMc")
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_winCondition")
+getproperty QName(PackageNamespace(""),"x")
+pushbyte 6
+subtract
+setproperty QName(PackageNamespace(""),"x")
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_winCondition")
+getproperty QName(PackageNamespace(""),"y")
+pushbyte 6
+subtract
+setproperty QName(PackageNamespace(""),"y")
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+pushbyte 1
+callpropvoid QName(PackageNamespace(""),"gotoAndPlay"), 1
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+getproperty QName(PackageNamespace(""),"parent")
+coerce_a
+dup
+iftrue ofs016f
+pop
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+callproperty QName(PackageNamespace(""),"addChild"), 1
+coerce_a
+ofs016f:
+pop
+jump ofs0190
+ofs0174:
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+convert_b
+dup
+iffalse ofs0187
+pop
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"winMc")
+getproperty QName(PackageNamespace(""),"parent")
+convert_b
+ofs0187:
+iffalse ofs0190
+getlocal0
+callpropvoid QName(PackageNamespace(""),"clearWinNoticeMC"), 0
+ofs0190:
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_exp")
+getlocal1
+callproperty QName(PackageNamespace(""),"getEXPPrize"), 0
+callproperty QName(Namespace("http://adobe.com/AS3/2006/builtin"),"toString"), 0
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"txt_experience")
+getlocal1
+callproperty QName(PackageNamespace(""),"getExperencePrize"), 0
+callproperty QName(Namespace("http://adobe.com/AS3/2006/builtin"),"toString"), 0
+setproperty QName(PackageNamespace(""),"text")
+getlocal0
+getlocal1
+callproperty QName(PackageNamespace(""),"getDropItems"), 0
+initproperty QName(PrivateNamespace(null,"12"),"items")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"leftArrowBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"rightArrowBtn")
+pushtrue
+dup
+setlocal2
+setproperty QName(PackageNamespace(""),"visible")
+getlocal2
+kill 2
+setproperty QName(PackageNamespace(""),"visible")
+getlocal0
+getproperty QName(PrivateNamespace(null,"12"),"items")
+getproperty QName(PackageNamespace(""),"length")
+pushbyte 4
+ifnle ofs0200
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"leftArrowBtn")
+getlocal0
+getproperty QName(PackageNamespace(""),"monsterInfoMC")
+getproperty QName(PackageNamespace(""),"rightArrowBtn")
+pushfalse
+dup
+setlocal2
+setproperty QName(PackageNamespace(""),"visible")
+getlocal2
+kill 2
+setproperty QName(PackageNamespace(""),"visible")
+ofs0200:
+getlocal0
+pushbyte 1
+callpropvoid QName(PrivateNamespace(null,"12"),"showDropItems"), 1
+returnvoid
+end ; code
+end ; body
+end ; method

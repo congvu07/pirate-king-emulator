@@ -67,3 +67,18 @@ async def test_ship_equipment(world: World) -> None:
     assert info["boat"]["cannon_item_id"] == item_id and info["item"]["cannon_item_id"]["item_id"] == item_id
     removed = await call(s, "sailboat.removeItem", sailboat.CANNON_SLOT)
     assert removed["remove_success"] is True and bag.Bag(world, uid).grid_id(item_id)
+
+
+def test_building_wait_capped_at_a_day() -> None:
+    """🧪 A queue takes upgrades until it is 24 hours ahead (rpcfw: 4) and never waits longer (docs/progress.md)."""
+    now = 1_000_000
+    queue = {"va_boat_info": {"list_info": [{"state": sailboat.BUILDING_FREE, "endtime": now}]}}
+    for _ in range(3):  # three 5-hour upgrades stack on one queue
+        sailboat._add_build_time(queue, 18_000, now)
+    assert queue["va_boat_info"]["list_info"][0] == {"state": sailboat.BUILDING_FREE, "endtime": now + 54_000}
+    row = {"va_boat_info": {"list_info": [{"state": sailboat.BUILDING_FREE, "endtime": now + 80_000}]}}
+    sailboat._add_build_time(row, 50_000, now)
+    assert row["va_boat_info"]["list_info"][0] == {"state": sailboat.BUILDING_BUSY, "endtime": now + 86_400}
+    row["va_boat_info"]["list_info"][0]["endtime"] = float(now + 500_000)
+    sailboat._adjust_builders(row, now)
+    assert row["va_boat_info"]["list_info"][0]["endtime"] == now + 86_400
